@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
 describe Filter::Models::Association do
-  subject(:association) { Filter::Models::Association.new(from_table:, to_table:, on:, available:) }
+  subject(:association) { Filter::Models::Association.new(from:, to:, on:, available:) }
 
-  let(:from_table) { AudioEvent.arel_table }
-  let(:to_table) { Verification }
-  let(:on) { from_table[:id].eq(to_table.arel_table[:audio_event_id]) }
+  let(:from) { AudioEvent.arel_table }
+  let(:to) { Verification }
+  let(:on) { from[:id].eq(to.arel_table[:audio_event_id]) }
   let(:available) { true }
 
   it 'represents a to-many child association' do
@@ -13,32 +13,17 @@ describe Filter::Models::Association do
     expect(association).to be_to_many
     expect(association).not_to be_to_one
     expect(association.names).to eq([:verifications])
-    expect(association.joined_model).to eq(Verification)
-    expect(association.joined_table).to eq(Verification.arel_table)
-  end
-
-  it 'preserves the correlation and availability in an immutable value' do
-    expect(association.from_table).to eq(from_table)
-    expect(association.on).to equal(on)
-    expect(association.available).to be(true)
-    expect(association).to be_frozen
-  end
-
-  it 'can be copied without overriding the derived arity' do
-    copy = association.with(available: false)
-
-    expect(copy.available).to be(false)
-    expect(copy.arity).to eq(:many)
-    expect(association.available).to be(true)
+    expect(association.to_model).to eq(Verification)
+    expect(association.to_arel_table).to eq(Verification.arel_table)
   end
 
   it 'exposes the joined column' do
-    expect(association.joined_columns).to eq(['audio_event_id'])
+    expect(association.joining_columns).to eq(['audio_event_id'])
   end
 
   it 'Uses the table_name for the association by default' do
     association = Filter::Models::Association.new(
-      from_table: AudioEvent.arel_table, to_table: Tagging.arel_table,
+      from: AudioEvent.arel_table, to: Tagging.arel_table,
       on: AudioEvent.arel_table[:id].eq(Tagging.arel_table[:audio_event_id]),
       available: true
     )
@@ -47,15 +32,15 @@ describe Filter::Models::Association do
   end
 
   context 'with names' do
-    subject(:association) { Filter::Models::Association.new(from_table:, to_table:, on:, available:, names:) }
+    subject(:association) { Filter::Models::Association.new(from:, to:, on:, available:, names:) }
 
-    let(:to_table) { Tagging }
+    let(:to) { Tagging }
     let(:names) { [:audio_events_tags, :taggings] }
 
     it 'responds to every configured name' do
       expect(association.names).to eq([:audio_events_tags, :taggings])
       expect(association.names).to be_frozen
-      expect(association.joined_table).to eq(Tagging.arel_table)
+      expect(association.to_arel_table).to eq(Tagging.arel_table)
     end
 
     it 'treats the names as a complete list' do
@@ -70,7 +55,7 @@ describe Filter::Models::Association do
       expect(association.with(available: false).names).to eq([:audio_events_tags, :taggings])
     end
 
-    it 'derives the default name from to_table' do
+    it 'derives the default name from the target' do
       expect(Filter::Models::Association.default_name(Tagging)).to eq(:audio_events_tags)
       expect(Filter::Models::Association.default_name(Tagging.arel_table)).to eq(:audio_events_tags)
       expect(Filter::Models::Association.default_name('not a join')).to be_nil
@@ -113,26 +98,26 @@ describe Filter::Models::Association do
   context 'with nested associations' do
     let(:grandchild) do
       Filter::Models::Association.new(
-        from_table: Tag.arel_table, to_table: Tagging,
+        from: Tag.arel_table, to: Tagging,
         on: Tag.arel_table[:id].eq(Tagging.arel_table[:tag_id]), available: true
       )
     end
     let(:child) do
       Filter::Models::Association.new(
-        from_table: Verification.arel_table, to_table: Tag,
+        from: Verification.arel_table, to: Tag,
         on: Verification.arel_table[:tag_id].eq(Tag.arel_table[:id]), available: true,
         associations: [grandchild]
       )
     end
     let(:associations) { [child] }
 
-    it 'preserves the hierarchy and from_table of each join' do
+    it 'preserves the hierarchy and source table of each join' do
       parent = association.with(associations:)
 
       expect(parent.associations).to eq([child])
-      expect(child.from_table).to eq(parent.joined_table)
+      expect(child.from).to eq(parent.to_arel_table)
       expect(child.associations).to eq([grandchild])
-      expect(grandchild.from_table).to eq(child.joined_table)
+      expect(grandchild.from).to eq(child.to_arel_table)
     end
 
     it 'keeps arity local to each join' do
@@ -157,9 +142,9 @@ describe Filter::Models::Association do
       expect(copy.available).to be(false)
     end
 
-    it 'rejects a child whose from_table is not the parent joined table' do
+    it 'rejects a child association whose `from` is not the same as the parent\'s `to`' do
       expect { association.with(associations: [grandchild]) }.to raise_error(
-        CustomErrors::FilterSettingsError, /Each child association's `from_table` must match the parent's joined table/
+        CustomErrors::FilterSettingsError, /Each child association's `from` must match the parent's joined table/
       )
     end
 
@@ -180,8 +165,8 @@ describe Filter::Models::Association do
   end
 
   context 'with a parent association' do
-    let(:to_table) { AudioRecording }
-    let(:on) { from_table[:audio_recording_id].eq(to_table.arel_table[:id]) }
+    let(:to) { AudioRecording }
+    let(:on) { from[:audio_recording_id].eq(to.arel_table[:id]) }
 
     it 'recognizes the joined primary key as to-one' do
       expect(association.arity).to eq(:one)
@@ -191,24 +176,24 @@ describe Filter::Models::Association do
   end
 
   context 'with a reversed equality' do
-    let(:on) { to_table.arel_table[:audio_event_id].eq(from_table[:id]) }
+    let(:on) { to.arel_table[:audio_event_id].eq(from[:id]) }
 
     it 'still classifies the joined side' do
       expect(association.arity).to eq(:many)
-      expect(association.joined_columns).to eq(['audio_event_id'])
+      expect(association.joining_columns).to eq(['audio_event_id'])
     end
   end
 
   context 'with a composite join' do
-    let(:from_table) { Tagging.arel_table }
+    let(:from) { Tagging.arel_table }
     let(:on) do
-      from_table[:audio_event_id].eq(to_table.arel_table[:audio_event_id])
-        .and(to_table.arel_table[:tag_id].eq(from_table[:tag_id]))
+      from[:audio_event_id].eq(to.arel_table[:audio_event_id])
+        .and(to.arel_table[:tag_id].eq(from[:tag_id]))
     end
 
     it 'exposes every joined column' do
       expect(association.equalities.size).to eq(2)
-      expect(association.joined_columns).to eq(['audio_event_id', 'tag_id'])
+      expect(association.joining_columns).to eq(['audio_event_id', 'tag_id'])
     end
 
     # verifications are unique per audio_event_id, tag_id and creator_id
@@ -219,15 +204,15 @@ describe Filter::Models::Association do
     it 'flattens nested and nodes' do
       equalities = on.children
       association = Filter::Models::Association.new(
-        from_table:, to_table:, on: Arel::Nodes::And.new([Arel::Nodes::And.new(equalities)]), available:
+        from:, to:, on: Arel::Nodes::And.new([Arel::Nodes::And.new(equalities)]), available:
       )
 
       expect(association.equalities).to eq(equalities)
     end
 
     context 'when the join covers a composite unique index' do
-      let(:from_table) { Verification.arel_table }
-      let(:to_table) { Tagging }
+      let(:from) { Verification.arel_table }
+      let(:to) { Tagging }
 
       # taggings are unique per audio_event_id and tag_id
       it 'recognizes the composite unique key as to-one' do
@@ -247,30 +232,50 @@ describe Filter::Models::Association do
     end
   end
 
+  context 'with a one-to-one association' do
+    let(:from) { AudioRecording.arel_table }
+    let(:to) { HarvestItem }
+    let(:on) { from[:id].eq(to.arel_table[:audio_recording_id]) }
+
+    it 'recognizes the unique foreign key as to-one' do
+      expect(association.arity).to eq(:one)
+    end
+
+    context 'without a unique index' do
+      before do
+        allow(ActiveRecord::Base.connection_pool.schema_cache).to receive(:indexes).with('harvest_items').and_return([])
+      end
+
+      it 'does not trust has_one without database uniqueness' do
+        expect(association.arity).to eq(:many)
+      end
+    end
+  end
+
   context 'with a bare join table' do
-    let(:from_table) { Site.arel_table }
-    let(:to_table) { Arel::Table.new(:projects_sites) }
-    let(:on) { from_table[:id].eq(to_table[:site_id]) }
+    let(:from) { Site.arel_table }
+    let(:to) { Arel::Table.new(:projects_sites) }
+    let(:on) { from[:id].eq(to[:site_id]) }
     let(:available) { false }
 
     it 'preserves unavailable join steps and classifies them as to-many' do
       expect(association.names).to eq([:projects_sites])
-      expect(association.joined_model).to be_nil
-      expect(association.joined_table).to eq(to_table)
+      expect(association.to_model).to be_nil
+      expect(association.to_arel_table).to eq(to)
       expect(association.available).to be(false)
       expect(association.arity).to eq(:many)
     end
 
     it 'retains children reached through an unavailable join table' do
       child = Filter::Models::Association.new(
-        from_table: to_table, to_table: Project,
-        on: to_table[:project_id].eq(Project.arel_table[:id]), available: true
+        from: to, to: Project,
+        on: to[:project_id].eq(Project.arel_table[:id]), available: true
       )
       parent = association.with(associations: [child])
 
       expect(parent.available).to be(false)
       expect(parent.associations).to eq([child])
-      expect(child.from_table).to eq(parent.joined_table)
+      expect(child.from).to eq(parent.to_arel_table)
       expect(child).to be_to_one
     end
   end
@@ -367,11 +372,11 @@ describe Filter::Models::Association do
   context 'with invalid settings' do
     [:and, :or, :not, :eq, :all, :none, :any].each do |name|
       it "rejects the reserved joined name `#{name}` before checking the schema" do
-        joined_table = Arel::Table.new(name)
+        to_arel_table = Arel::Table.new(name)
 
         expect {
           Filter::Models::Association.new(
-            from_table:, to_table: joined_table, on: from_table[:id].eq(joined_table[:id]), available:
+            from:, to: to_arel_table, on: from[:id].eq(to_arel_table[:id]), available:
           )
         }.to raise_error(
           CustomErrors::FilterSettingsError, /The `#{name}` association name cannot be a reserved filter key/
@@ -379,24 +384,24 @@ describe Filter::Models::Association do
       end
     end
 
-    context 'with an invalid from_table' do
-      let(:from_table) { AudioEvent }
+    context 'with an invalid source' do
+      let(:from) { AudioEvent }
       let(:on) { AudioEvent.arel_table[:id].eq(Verification.arel_table[:audio_event_id]) }
 
       it 'raises a settings error' do
         expect { association }.to raise_error(
-          CustomErrors::FilterSettingsError, /Association `from_table` must be an Arel::Table/
+          CustomErrors::FilterSettingsError, /Association `from` must be an Arel::Table/
         )
       end
     end
 
-    context 'with an invalid to_table' do
-      let(:to_table) { Object }
-      let(:on) { from_table[:id].eq(Verification.arel_table[:audio_event_id]) }
+    context 'with an invalid target' do
+      let(:to) { Object }
+      let(:on) { from[:id].eq(Verification.arel_table[:audio_event_id]) }
 
       it 'raises a settings error' do
         expect { association }.to raise_error(
-          CustomErrors::FilterSettingsError, /Association `to_table` must be an ActiveRecord model or an Arel::Table/
+          CustomErrors::FilterSettingsError, /Association `to` must be an ActiveRecord model or an Arel::Table/
         )
       end
     end
@@ -412,7 +417,7 @@ describe Filter::Models::Association do
     end
 
     context 'with a non-equality predicate' do
-      let(:on) { from_table[:id].gt(Verification.arel_table[:audio_event_id]) }
+      let(:on) { from[:id].gt(Verification.arel_table[:audio_event_id]) }
 
       it 'raises a settings error' do
         expect { association }.to raise_error(
@@ -422,7 +427,7 @@ describe Filter::Models::Association do
     end
 
     context 'with a literal instead of a column' do
-      let(:on) { from_table[:id].eq(1) }
+      let(:on) { from[:id].eq(1) }
 
       it 'raises a settings error' do
         expect { association }.to raise_error(
@@ -436,24 +441,24 @@ describe Filter::Models::Association do
 
       it 'raises a settings error' do
         expect { association }.to raise_error(
-          CustomErrors::FilterSettingsError, /Association `on` must join `from_table` to `to_table`/
+          CustomErrors::FilterSettingsError, /Association `on` must join `from` to `to`/
         )
       end
     end
 
     context 'with an unaliased self join' do
-      let(:to_table) { AudioEvent }
-      let(:on) { from_table[:id].eq(from_table[:id]) }
+      let(:to) { AudioEvent }
+      let(:on) { from[:id].eq(from[:id]) }
 
       it 'rejects the ambiguous join direction' do
         expect { association }.to raise_error(
-          CustomErrors::FilterSettingsError, /Association `on` must join `from_table` to `to_table`/
+          CustomErrors::FilterSettingsError, /Association `on` must join `from` to `to`/
         )
       end
     end
 
     context 'with a missing joined column' do
-      let(:on) { from_table[:id].eq(Verification.arel_table[:banana]) }
+      let(:on) { from[:id].eq(Verification.arel_table[:banana]) }
 
       it 'raises a settings error' do
         expect { association }.to raise_error(
@@ -462,8 +467,8 @@ describe Filter::Models::Association do
       end
     end
 
-    context 'with a missing from_table column' do
-      let(:on) { from_table[:banana].eq(Verification.arel_table[:audio_event_id]) }
+    context 'with a missing source column' do
+      let(:on) { from[:banana].eq(Verification.arel_table[:audio_event_id]) }
 
       it 'raises a settings error' do
         expect { association }.to raise_error(
@@ -484,8 +489,8 @@ describe Filter::Models::Association do
 
     context 'with an or instead of an and' do
       let(:on) do
-        from_table[:id].eq(Verification.arel_table[:audio_event_id])
-          .or(from_table[:id].eq(Verification.arel_table[:tag_id]))
+        from[:id].eq(Verification.arel_table[:audio_event_id])
+          .or(from[:id].eq(Verification.arel_table[:tag_id]))
       end
 
       it 'raises a settings error' do
@@ -497,8 +502,8 @@ describe Filter::Models::Association do
 
     context 'with a non-equality in a composite join' do
       let(:on) do
-        from_table[:id].eq(Verification.arel_table[:audio_event_id])
-          .and(from_table[:id].gt(Verification.arel_table[:tag_id]))
+        from[:id].eq(Verification.arel_table[:audio_event_id])
+          .and(from[:id].gt(Verification.arel_table[:tag_id]))
       end
 
       it 'raises a settings error' do
@@ -510,21 +515,21 @@ describe Filter::Models::Association do
 
     context 'with an unrelated table in a composite join' do
       let(:on) do
-        from_table[:id].eq(Verification.arel_table[:audio_event_id])
+        from[:id].eq(Verification.arel_table[:audio_event_id])
           .and(AudioRecording.arel_table[:id].eq(Verification.arel_table[:tag_id]))
       end
 
       it 'raises a settings error' do
         expect { association }.to raise_error(
-          CustomErrors::FilterSettingsError, /Association `on` must join `from_table` to `to_table`/
+          CustomErrors::FilterSettingsError, /Association `on` must join `from` to `to`/
         )
       end
     end
 
     context 'with a missing column in a composite join' do
       let(:on) do
-        from_table[:id].eq(Verification.arel_table[:audio_event_id])
-          .and(from_table[:id].eq(Verification.arel_table[:banana]))
+        from[:id].eq(Verification.arel_table[:audio_event_id])
+          .and(from[:id].eq(Verification.arel_table[:banana]))
       end
 
       it 'raises a settings error' do

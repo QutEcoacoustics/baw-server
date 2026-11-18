@@ -232,6 +232,9 @@ group :development do
   gem 'solargraph', '>= 0.56.1'
   gem 'solargraph-rails', '>= 0.3.1'
 
+  # typed Data.define member documentation
+  gem 'yard', '>= 0.9.45', require: false
+
   # official ruby typing support
   gem 'typeprof'
 

@@ -2,26 +2,36 @@
 
 module Filter
   module Models
-    # A directed join from `from_table` to `to_table`, an associated model or join table.
-    # Nested associations continue from the joined table.
-    # `on` is a column equality, or an `and` of column equalities for a composite join.
-    # Arity describes how many joined rows can match one `from_table` row for this hop.
-    # `names` are the names this association responds to in the public surface of the API:
-    # scope keys and the prefix of dotted field names. They default to the joined table name.
-    # When names are given, the list is complete: include the table name to keep it working.
-    Association = Data.define(:from_table, :to_table, :on, :available, :associations, :names) {
-      # Called before the instance is initialized, so `to_table` has not been validated yet.
-      # @return [Symbol, nil] the joined table name, or nil if `to_table` is invalid.
-      def self.default_name(to_table)
-        table = to_table.is_a?(Arel::Table) ? to_table : to_table.try(:arel_table)
+    # A directed join from `from` (an Arel table) to `to` (a model class or an Arel table).
+    # Whether this join is to-one or to-many is derived from unique constraints (see {#arity}).
+    #
+    # @param from [Arel::Table] the source table
+    # @param to [Class<ActiveRecord::Base>, Arel::Table] the target model class or table
+    # @param on [Arel::Nodes::Equality, Arel::Nodes::And] a column equality, or a conjunction of column equalities
+    # @param available [Boolean] whether this association is exposed in the public filter API
+    # @param associations [Array<Association>] nested associations continuing from the joined table
+    # @param names [Array<Symbol>] public API scope keys and dotted field prefixes.
+    #   Defaults to the joined table name. Given names replace the default;
+    #   include the joined table name to keep it available.
+    Association = Data.define(:from, :to, :on, :available, :associations, :names) {
+      # Called before the instance is initialized, so `to` has not been validated yet.
+      # @return [Symbol, nil] the joined table name, or nil if `to` is invalid.
+      def self.default_name(to)
+        table = to.is_a?(Arel::Table) ? to : to.try(:arel_table)
         table&.name&.to_sym
       end
 
-      def initialize(from_table:, to_table:, on:, available:, associations: [], names: nil) # rubocop:disable Metrics/ParameterLists
+      # @param from [Arel::Table] the source table
+      # @param to [Class<ActiveRecord::Base>, Arel::Table] the target model class or table
+      # @param on [Arel::Nodes::Equality, Arel::Nodes::And] a column equality, or a conjunction of column equalities
+      # @param available [Boolean] whether this association is exposed in the public filter API
+      # @param associations [Array<Association>, nil] nested associations; nil becomes an empty array
+      # @param names [Array<Symbol>, nil] public API names; nil defaults to the joined table name
+      def initialize(from:, to:, on:, available:, associations: [], names: nil) # rubocop:disable Metrics/ParameterLists
         super(
-          from_table:, to_table:, on:, available:,
+          from:, to:, on:, available:,
           associations: (associations || []).freeze,
-          names: (names.nil? ? [self.class.default_name(to_table)] : names).freeze
+          names: (names.nil? ? [self.class.default_name(to)] : names).freeze
         )
 
         validate_settings!
@@ -31,16 +41,16 @@ module Filter
         validate_associations!
       end
 
-      # The arel_table of `to_table`
+      # The Arel table for `to`.
       # @return [Arel::Table]
-      def joined_table
-        to_table.is_a?(Arel::Table) ? to_table : to_table.arel_table
+      def to_arel_table
+        to.is_a?(Arel::Table) ? to : to.arel_table
       end
 
       # The model behind the join.
-      # @return [ActiveRecord::Base,nil] nil if `to_table` was an AREL table.
-      def joined_model
-        to_table unless to_table.is_a?(Arel::Table)
+      # @return [Class<ActiveRecord::Base>, nil] nil if `to` is an Arel table.
+      def to_model
+        to unless to.is_a?(Arel::Table)
       end
 
       # The column equalities that make up `on`.
@@ -50,24 +60,24 @@ module Filter
       end
 
       # @return [Array<String>] The names of the columns we're joining to, in `on` order.
-      def joined_columns
-        equalities.map { |equality| joined_attribute(equality).name.to_s }
+      def joining_columns
+        equalities.map { |equality| to_attribute(equality).name.to_s }
       end
 
       # Derived from database uniqueness constraints rather than stored, because
       # Data instances are frozen. The schema cache makes repeat lookups cheap.
       # @return [Symbol] :one or :many
       def arity
-        unique_key?(schema_cache, joined_table.name, joined_columns) ? :one : :many
+        unique_key?(schema_cache, to_arel_table.name, joining_columns) ? :one : :many
       end
 
-      # Can at most one joined row match a `from_table` row?
+      # Can at most one joined row match a row in `from`?
       # @return [Boolean]
       def to_one?
         arity == :one
       end
 
-      # Can multiple joined rows match a `from_table` row?
+      # Can multiple joined rows match a row in `from`?
       # @return [Boolean]
       def to_many?
         arity == :many
@@ -82,13 +92,13 @@ module Filter
       end
 
       def validate_settings!
-        unless from_table.is_a?(Arel::Table)
-          raise CustomErrors::FilterSettingsError, 'Association `from_table` must be an Arel::Table'
+        unless from.is_a?(Arel::Table)
+          raise CustomErrors::FilterSettingsError, 'Association `from` must be an Arel::Table'
         end
 
-        unless to_table.is_a?(Arel::Table) || (to_table.is_a?(Class) && to_table < ActiveRecord::Base)
+        unless to.is_a?(Arel::Table) || (to.is_a?(Class) && to < ActiveRecord::Base)
           raise CustomErrors::FilterSettingsError,
-            'Association `to_table` must be an ActiveRecord model or an Arel::Table'
+            'Association `to` must be an ActiveRecord model or an Arel::Table'
         end
 
         return if [true, false].include?(available)
@@ -124,12 +134,12 @@ module Filter
             'Association on must be an equality between two column attributes, or an `and` of such equalities'
         end
 
-        return if from_table != joined_table && equalities.all? { |equality|
-          from_attribute(equality).relation == from_table && joined_attribute(equality).relation == joined_table
+        return if from != to_arel_table && equalities.all? { |equality|
+          from_attribute(equality).relation == from && to_attribute(equality).relation == to_arel_table
         }
 
         raise CustomErrors::FilterSettingsError,
-          'Association `on` must join `from_table` to `to_table`'
+          'Association `on` must join `from` to `to`'
       end
 
       def validate_columns!
@@ -147,10 +157,10 @@ module Filter
           raise CustomErrors::FilterSettingsError, 'Association `associations` must be an array of Associations'
         end
 
-        return if associations.all? { |association| association.from_table == joined_table }
+        return if associations.all? { |association| association.from == to_arel_table }
 
         raise CustomErrors::FilterSettingsError,
-          "Each child association's `from_table` must match the parent's joined table"
+          "Each child association's `from` must match the parent's joined table"
       end
 
       def flatten_and(node)
@@ -160,11 +170,11 @@ module Filter
       end
 
       def from_attribute(equality)
-        equality.left.relation == from_table ? equality.left : equality.right
+        equality.left.relation == from ? equality.left : equality.right
       end
 
-      def joined_attribute(equality)
-        equality.left.relation == from_table ? equality.right : equality.left
+      def to_attribute(equality)
+        equality.left.relation == from ? equality.right : equality.left
       end
 
       def column_equality?(node)

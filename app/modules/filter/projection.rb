@@ -97,7 +97,7 @@ module Filter
       end
 
       joins = joins.flat_map { |association|
-        base_table.join(association.joined_table, Arel::Nodes::OuterJoin).on(association.on).join_sources
+        base_table.join(association.to_arel_table, Arel::Nodes::OuterJoin).on(association.on).join_sources
       }
 
       { projection:, joins: joins + custom_joins }
