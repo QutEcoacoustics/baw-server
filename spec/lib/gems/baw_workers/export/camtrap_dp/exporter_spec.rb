@@ -131,7 +131,7 @@ describe BawWorkers::Export::CamtrapDp::Exporter do
             'captureMethod' => ['continuous', 'recordingSchedule'],
             'individualAnimals' => false,
             'observationLevel' => ['media'],
-            'protocolType' => 'acoustic'
+            'protocolType' => ['acoustic']
           },
           'spatial' => { 'type' => 'Point', 'coordinates' => [site.public_longitude, site.public_latitude] },
           'temporal' => {

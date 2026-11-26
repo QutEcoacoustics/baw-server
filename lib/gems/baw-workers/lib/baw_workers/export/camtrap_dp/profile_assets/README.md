@@ -2,8 +2,8 @@
 
 The files in this directory (including this readme) are generated with the `baw:camtrap_dp:update` rake task. Do not edit these files manually.
 
-Generation date: 2026-07-29 06:40:48 UTC
-Source: https://raw.githubusercontent.com/camera-traps/bioacoustics/e4b4722fb453f5ca39c39ea3c4f348e9953f0084/camtrap-dp/1.0.2/
+Generation date: 2026-11-26 04:44:08 UTC
+Source: https://raw.githubusercontent.com/andrew-1234/bioacoustics/60db40ba972d2ef2fb2dadf1d4bf60bf610dc64c/camtrap-dp/1.0.2/
 
 ---
 

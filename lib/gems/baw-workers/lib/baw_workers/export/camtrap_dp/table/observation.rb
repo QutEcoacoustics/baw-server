@@ -10,8 +10,8 @@ module BawWorkers
         class Observation < BawWorkers::Dry::OrderedStruct
           Types = BawWorkers::Export::CamtrapDp::Types
 
-          # Our concept of an event maps to the interval type of observation. See explanation on #observationLevel
-          OBSERVATION_LEVEL = 'interval'
+          # Our observations are media-based by default; we don't currently support event-based observations.
+          OBSERVATION_LEVEL = 'media'
 
           # Unique identifier of the observation.
           attribute :observationID, Types::Coercible::String
@@ -31,8 +31,8 @@ module BawWorkers
           # Date and time at which the event ended. Formatted as an ISO 8601 string with timezone designator (`YYYY-MM-DDThh:mm:ssZ` or `YYYY-MM-DDThh:mm:ss¬±hh:mm`).
           attribute :eventEnd, Types::UtcTimeMicroseconds
 
-          # Level at which the observation was classified. `media` for media-based observations that are directly associated with a media file (`mediaID`). These are especially useful for machine learning and don't need to be mutually exclusive (e.g. multiple classifications are allowed). `event` for event-based observations that consider an event (comprising a collection of media files). These are especially useful for ecological research and should be mutually exclusive, so that their `count` can be summed. Acoustic extension adds 'interval' to accepted enum values but seemingly only to the field on observations table, not the package level observationLevel field
-          attribute :observationLevel, Types::String.enum('media', 'event', 'interval')
+          # Level at which the observation was classified. `media` for media-based observations that are directly associated with a media file (`mediaID`). These are especially useful for machine learning and don't need to be mutually exclusive (e.g. multiple classifications are allowed). `event` for event-based observations that consider an event (comprising a collection of media files). These are especially useful for ecological research and should be mutually exclusive, so that their `count` can be summed.
+          attribute :observationLevel, Types::String.enum('media', 'event')
 
           # Type of the observation. All categories in this vocabulary have to be understandable from an AI point of view. `unknown` describes classifications with a `classificationProbability` below some predefined threshold i.e. neither humans nor AI can say what was recorded.
           attribute :observationType,
@@ -79,6 +79,12 @@ module BawWorkers
 
           # Height of the bounding box that encompasses the observed individual(s) in the media file identified by `mediaID`. Measured from the top of the bounding box and relative to the media file height.
           attribute? :bboxHeight, Types::Coercible::Float
+
+          # Start of the observation within the media file identified by `mediaID`, expressed in seconds from the beginning of the media file, with an optional fractional part for milliseconds or finer. Only applicable for media-based observations (`observationLevel` = `media`). Leave empty if the observation applies to the whole media file.
+          attribute? :startTime, Types::Coercible::Decimal
+
+          # End of the observation within the media file identified by `mediaID`, expressed in seconds from the beginning of the media file, with an optional fractional part for milliseconds or finer. Only applicable for media-based observations (`observationLevel` = `media`). Must be equal to or greater than `startTime`.
+          attribute? :endTime, Types::Coercible::Decimal
 
           # Lower limit of the frequency range over which the observation applies. Expressed in Hertz. Must be lower than frequencyHigh.
           attribute? :frequencyLow, Types::Coercible::Float
@@ -204,6 +210,8 @@ module BawWorkers
               # bboxY:,
               # bboxWidth:,
               # bboxHeight:,
+              startTime: audio_event.start_time_seconds,
+              endTime: audio_event.end_time_seconds,
               frequencyLow: audio_event.low_frequency_hertz,
               frequencyHigh: audio_event.high_frequency_hertz,
               classificationMethod: classification_method,
