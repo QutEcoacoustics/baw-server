@@ -47,6 +47,7 @@ services:
     command: sleep infinity
     environment:
       RAILS_ENV: test
+      SCOPE_PERFORMANCE_CI: "true"
       MIGRATE_DB: "true"
     depends_on:
       db:

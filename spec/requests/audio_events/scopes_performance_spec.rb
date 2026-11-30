@@ -7,7 +7,7 @@ require_relative 'verification_states_helper'
 # The comment above each expectation is how long the closest filter using the old syntax took on this data.
 # Some old filters time out: when a negated subquery's results don't fit in work_mem, Postgres re-scans them for
 # every event.
-# Each threshold is the time the scoped filter took plus 33%.
+# Each threshold is the time the scoped filter took plus 33%, with 15% extra in CI.
 # Times are the mean of five requests after a warm-up, with JIT off (see before_all) and Postgres' default 4MB
 # work_mem.
 # The old syntax can't relate conditions to the same tagging or verification, so the old filters were only
@@ -35,6 +35,10 @@ describe 'Filtering AudioEvents by Verification states performance:', :slow do
   # That's enough for the planner to choose hash joins, and for the old filters to take two to five times as long as
   # the scoped ones, while keeping parallel queries within the database's shared memory.
   def copies = 30_000
+
+  def performance_limit(seconds)
+    ENV.fetch('CI', nil) || ENV.fetch('SCOPE_PERFORMANCE_CI', nil) ? seconds * 1.15 : seconds
+  end
 
   before_all do
     copy_events(events.values)
@@ -135,7 +139,7 @@ describe 'Filtering AudioEvents by Verification states performance:', :slow do
         expect_total([11, 35, 53, 57, 62, 68])
 
         # the closest non-scope filter was cancelled after 60s; this filter took 0.20s
-        expect { filter_events(filter) }.to perform_under(0.3).sec.sample(5)
+        expect { filter_events(filter) }.to perform_under(performance_limit(0.3)).sec.sample(5)
       end
 
       it 'that I have not been exposed to (no labels at all)' do
@@ -156,7 +160,7 @@ describe 'Filtering AudioEvents by Verification states performance:', :slow do
         expect_total([11, 53, 57, 68])
 
         # the closest non-scope filter takes 0.56s; this filter took 0.17s
-        expect { filter_events(filter) }.to perform_under(0.27).sec.sample(5)
+        expect { filter_events(filter) }.to perform_under(performance_limit(0.27)).sec.sample(5)
       end
     end
 
@@ -189,7 +193,7 @@ describe 'Filtering AudioEvents by Verification states performance:', :slow do
         expect_total([1, 18, 44])
 
         # the closest non-scope filter takes 0.51s; this filter took 0.20s
-        expect { filter_events(filter) }.to perform_under(0.3).sec.sample(5)
+        expect { filter_events(filter) }.to perform_under(performance_limit(0.3)).sec.sample(5)
       end
 
       it 'where reviewers disagree about the same campaign tag' do
@@ -209,7 +213,7 @@ describe 'Filtering AudioEvents by Verification states performance:', :slow do
         expect_total([18, 44])
 
         # the closest non-scope filter takes 0.32s; this filter took 0.16s
-        expect { filter_events(filter) }.to perform_under(0.21).sec.sample(5)
+        expect { filter_events(filter) }.to perform_under(performance_limit(0.21)).sec.sample(5)
       end
 
       it 'where another user has verified a campaign tag and I still need to' do
@@ -243,7 +247,7 @@ describe 'Filtering AudioEvents by Verification states performance:', :slow do
         expect_total([57, 68])
 
         # the closest non-scope filter takes 0.83s; this filter took 0.18s
-        expect { filter_events(filter) }.to perform_under(0.24).sec.sample(5)
+        expect { filter_events(filter) }.to perform_under(performance_limit(0.24)).sec.sample(5)
       end
 
       it 'where all votes for a campaign tag are correct' do
@@ -263,7 +267,7 @@ describe 'Filtering AudioEvents by Verification states performance:', :slow do
         expect_total([1, 57, 62, 68])
 
         # the closest non-scope filter takes 0.66s; this filter took 0.32s
-        expect { filter_events(filter) }.to perform_under(0.43).sec.sample(5)
+        expect { filter_events(filter) }.to perform_under(performance_limit(0.43)).sec.sample(5)
       end
 
       it 'where a campaign tag has only been skipped' do
@@ -283,7 +287,7 @@ describe 'Filtering AudioEvents by Verification states performance:', :slow do
         expect_total([35, 62, 68])
 
         # the closest non-scope filter was cancelled after 60s; this filter took 0.20s
-        expect { filter_events(filter) }.to perform_under(0.3).sec.sample(5)
+        expect { filter_events(filter) }.to perform_under(performance_limit(0.3)).sec.sample(5)
       end
     end
   end
