@@ -860,7 +860,7 @@ GEM
       base64
       websocket-extensions (>= 0.1.0)
     websocket-extensions (0.1.5)
-    yard (0.9.37)
+    yard (0.9.46)
     yard-solargraph (0.1.0)
       yard (~> 0.9)
     zeitwerk (2.7.3)
@@ -990,6 +990,7 @@ DEPENDENCIES
   validate_url!
   validates_timeliness (~> 8.0.0.beta1)
   webmock
+  yard (>= 0.9.45)
   zeitwerk (>= 2.3)
   zonebie
 
