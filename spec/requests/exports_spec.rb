@@ -134,6 +134,7 @@ describe 'Exports' do
           creator_id: owner_user.id,
           name: 'Test Export',
           filter: {},
+          forced_timezone: nil,
           options: params[:options],
           token: be_a(String),
           exchange_url: "http://web:3000/exports/#{export.id}/download?token=#{api_data[:token]}",
@@ -141,6 +142,23 @@ describe 'Exports' do
         }
       )
       clear_pending_jobs
+    end
+
+    it 'persists forced_timezone when provided' do
+      post '/exports', params: params.merge(forced_timezone: 'Australia/Darwin'), **api_with_body_headers(owner_token)
+      export = Export.find(api_data[:id])
+
+      expect(response).to have_http_status(:created)
+      expect(export.forced_timezone).to eq('Australia/Darwin')
+      expect(api_data[:forced_timezone]).to eq('Australia/Darwin')
+      clear_pending_jobs
+    end
+
+    it 'responds with unprocessable entity when forced_timezone is invalid' do
+      post '/exports', params: params.merge(forced_timezone: 'invalid'), **api_with_body_headers(owner_token)
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect_error(:unprocessable_entity, 'Record could not be saved', { forced_timezone: ['is not a valid timezone'] })
     end
 
     it 'responds with unprocessable entity when project_id is missing' do

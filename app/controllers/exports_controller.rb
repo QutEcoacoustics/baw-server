@@ -96,6 +96,7 @@ class ExportsController < ApplicationController
   def export_params
     params.require(:export).permit(
       :export_type,
+      :forced_timezone,
       :name,
       :obfuscate_locations,
       :project_id,

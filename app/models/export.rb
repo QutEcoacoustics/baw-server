@@ -11,6 +11,7 @@
 #  export_type                                                                                           :string(16)       not null
 #  filter                                                                                                :jsonb            not null
 #  finished_at                                                                                           :datetime
+#  forced_timezone(Optional timezone identifier applied to all exported timestamps)                      :string
 #  name                                                                                                  :string           not null
 #  obfuscate_locations(null decides from creator permissions at generation time; true always obfuscates) :boolean
 #  options(Additional options for the export)                                                            :jsonb
@@ -73,6 +74,7 @@ class Export < ApplicationRecord
   validate :attachment_acceptable, if: -> { file.attached? }
   validate :validate_options_camtrap_dp, on: :create, if: :export_type_camtrap_dp?
   validate :validate_obfuscate_locations, on: :create, if: -> { obfuscate_locations == false }
+  validate :validate_forced_timezone, if: -> { forced_timezone.present? }
 
   validates :name, length: { minimum: 2, maximum: 255 }
   validates :export_type, presence: true
@@ -167,7 +169,7 @@ class Export < ApplicationRecord
   def self.filter_settings
     fields = [
       :id, :download_count, :error, :expires_at, :export_type, :filter,
-      :finished_at, :name, :obfuscate_locations, :options, :purged, :started_at,
+      :finished_at, :forced_timezone, :name, :obfuscate_locations, :options, :purged, :started_at,
       :status, :created_at, :updated_at, :creator_id, :project_id
     ]
 
@@ -180,6 +182,7 @@ class Export < ApplicationRecord
           export_type: nil,
           name: nil,
           obfuscate_locations: nil,
+          forced_timezone: nil,
           project_id: nil,
           filter: nil,
           options: nil
@@ -257,6 +260,12 @@ class Export < ApplicationRecord
     return if project.present? && creator_is_owner?
 
     errors.add(:obfuscate_locations, 'can only be set to false by the project owner')
+  end
+
+  def validate_forced_timezone
+    return if ActiveSupport::TimeZone[forced_timezone]
+
+    errors.add(:forced_timezone, 'is not a valid timezone')
   end
 
   def creator_is_owner?

@@ -11,6 +11,7 @@
 #  export_type                                                                                           :string(16)       not null
 #  filter                                                                                                :jsonb            not null
 #  finished_at                                                                                           :datetime
+#  forced_timezone(Optional timezone identifier applied to all exported timestamps)                      :string
 #  name                                                                                                  :string           not null
 #  obfuscate_locations(null decides from creator permissions at generation time; true always obfuscates) :boolean
 #  options(Additional options for the export)                                                            :jsonb
@@ -99,6 +100,24 @@ describe Export do
       end
     end
 
+    context 'when forced_timezone is invalid' do
+      before { export.forced_timezone = 'invalid' }
+
+      it 'is not valid' do
+        expect(errors[:forced_timezone]).to eq(['is not a valid timezone'])
+      end
+    end
+
+    ['Australia/Brisbane', nil, ''].each do |tz|
+      context "when forced_timezone is #{tz.inspect}" do
+        before { export.forced_timezone = tz }
+
+        it 'is valid' do
+          expect(export).to be_valid
+        end
+      end
+    end
+
     context 'when filter is nil' do
       let(:filter) { nil }
 
@@ -141,8 +160,10 @@ describe Export do
   describe '#generate' do
     create_entire_hierarchy
 
+    let(:forced_timezone) { nil }
+
     let(:export) {
-      create(:export, creator: owner_user, project:, options: options, filter: filter)
+      create(:export, creator: owner_user, project:, options: options, filter: filter, forced_timezone: forced_timezone)
     }
 
     let(:exporter) { BawWorkers::Export::CamtrapDp::Exporter }
@@ -183,9 +204,9 @@ describe Export do
       ['Australia/Darwin', '+09:30'],
       [nil, '+10:00'],
       ['', '+10:00']
-    ].each do |forced_timezone, offset|
-      context "when forced_timezone is #{forced_timezone.inspect}" do
-        let(:options) { super().merge(forced_timezone:) }
+    ].each do |tz, offset|
+      context "when forced_timezone is #{tz.inspect}" do
+        let(:forced_timezone) { tz }
 
         before { site.update!(tzinfo_tz: 'Australia/Brisbane') }
 

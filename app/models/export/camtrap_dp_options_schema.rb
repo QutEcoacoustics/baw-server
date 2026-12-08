@@ -37,11 +37,6 @@ class Export
             description: 'https://camtrap-dp.tdwg.org/metadata/#project',
             enum: Types::SamplingDesign.values
           },
-          forced_timezone: {
-            type: ['null', 'string'],
-            description: 'A timezone identifier used for all timestamps in the package. ' \
-                         'Must be a valid timezone when not null or blank.'
-          },
           emit_project_license: { type: 'boolean',
                                   description: 'Whether to emit the project license in the export.' }
         }

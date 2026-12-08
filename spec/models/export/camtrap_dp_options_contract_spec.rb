@@ -8,8 +8,7 @@ describe Export::CamtrapDpOptionsContract do
       contributors: [{ title: 'Alice', path: 'https://example.com/alice' }],
       project_capture_method: ['continuous'],
       project_sampling_design: 'systematicRandom',
-      emit_project_license: true,
-      forced_timezone: 'Australia/Brisbane'
+      emit_project_license: true
     }
   end
 
@@ -44,10 +43,6 @@ describe Export::CamtrapDpOptionsContract do
         have_attributes(path: [:contributors, 1, :path], text: 'is not a valid URL')
       )
     end
-  end
-
-  it 'rejects an invalid forced timezone' do
-    expect(contract.call(valid_options.merge(forced_timezone: 'invalid'))).to be_failure
   end
 
   it 'rejects emit_project_license when it is the string "false"' do

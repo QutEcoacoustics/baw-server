@@ -11,6 +11,8 @@ class CreateExports < ActiveRecord::Migration[8.0]
       t.jsonb      :filter, null: false
       t.boolean    :obfuscate_locations, # rubocop:disable Rails/ThreeStateBooleanColumn -- null is a meaningful third state
         comment: 'null decides from creator permissions at generation time; true always obfuscates'
+      t.string     :forced_timezone,
+        comment: 'Optional timezone identifier applied to all exported timestamps'
 
       t.string     :export_type, limit: 16, null: false
       t.jsonb      :options, comment: 'Additional options for the export'

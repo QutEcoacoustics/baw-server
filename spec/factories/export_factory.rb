@@ -11,6 +11,7 @@
 #  export_type                                                                                           :string(16)       not null
 #  filter                                                                                                :jsonb            not null
 #  finished_at                                                                                           :datetime
+#  forced_timezone(Optional timezone identifier applied to all exported timestamps)                      :string
 #  name                                                                                                  :string           not null
 #  obfuscate_locations(null decides from creator permissions at generation time; true always obfuscates) :boolean
 #  options(Additional options for the export)                                                            :jsonb
@@ -37,6 +38,7 @@ FactoryBot.define do
     sequence(:name) { |n| "export_#{n}" }
 
     obfuscate_locations { true }
+    forced_timezone { nil }
     export_type { 'camtrap_dp' }
 
     filter { {} }

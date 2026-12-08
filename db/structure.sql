@@ -1590,6 +1590,7 @@ CREATE TABLE public.exports (
     name character varying NOT NULL,
     filter jsonb NOT NULL,
     obfuscate_locations boolean,
+    forced_timezone character varying,
     export_type character varying(16) NOT NULL,
     options jsonb,
     status public.export_status DEFAULT 'pending'::public.export_status NOT NULL,
@@ -1611,6 +1612,13 @@ CREATE TABLE public.exports (
 --
 
 COMMENT ON COLUMN public.exports.obfuscate_locations IS 'null decides from creator permissions at generation time; true always obfuscates';
+
+
+--
+-- Name: COLUMN exports.forced_timezone; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.exports.forced_timezone IS 'Optional timezone identifier applied to all exported timestamps';
 
 
 --

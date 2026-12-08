@@ -47,6 +47,11 @@ class Export
                          'An export with `false` is also refused at generation and download time if the ' \
                          'creator is no longer an owner of the project.'
           },
+          forced_timezone: {
+            type: ['null', 'string'],
+            description: 'A timezone identifier used for all timestamps in the package. ' \
+                         'Must be a valid timezone when not null or blank.'
+          },
           status: {
             type: 'string',
             enum: Export::STATUS_ENUM.values,
@@ -87,6 +92,7 @@ class Export
           :filter,
           :options,
           :obfuscate_locations,
+          :forced_timezone,
           :status,
           :error,
           :started_at,
