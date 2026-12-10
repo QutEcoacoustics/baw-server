@@ -54,28 +54,30 @@ class Export
           },
           status: {
             type: 'string',
-            enum: Export::STATUS_ENUM.values,
+            enum: Export.aasm.states.map(&:to_s),
             readOnly: true,
             description: 'Where the export is in its life cycle: a new export is `queued` straight after ' \
-                         'creation, then `working` while being generated, then `ready` (the file can be ' \
-                         'downloaded) or `failed` (see `error`). A `ready` export can be downloaded until ' \
-                         '`expires_at`, or until it is purged.'
+                         'creation, then `working` while being generated, then `completed`. ' \
+                         'See `result` for the outcome of a completed export.'
+          },
+          result: {
+            type: ['null', 'string'],
+            enum: Export.results.values + [nil],
+            readOnly: true,
+            description: 'The outcome of a completed export, or null until `status` is `completed`: ' \
+                         '`ready` (the file can be downloaded until `expires_at`), `failed` (see `error`), ' \
+                         'or `purged` (the file has been removed).'
           },
           error: {
             type: ['null', 'string'],
             readOnly: true,
-            description: 'A message explaining why generation failed. Only set when `status` is `failed`.'
+            description: 'A message explaining why generation failed. Only set when `result` is `failed`.'
           },
           started_at: Api::Schema.date(nullable: true, read_only: true),
           finished_at: Api::Schema.date(nullable: true, read_only: true),
           expires_at: Api::Schema.date(nullable: true, read_only: true).merge(
-            description: 'When the file stops being available for download. Only set once `status` is `ready`.'
+            description: 'When the file stops being available for download. Only set once `result` is `ready`.'
           ),
-          purged: {
-            type: ['null', 'boolean'],
-            readOnly: true,
-            description: 'True when the file has been removed. A purged export is `ready` but cannot be downloaded.'
-          },
           download_count: {
             type: ['null', 'integer'],
             readOnly: true,
@@ -94,11 +96,11 @@ class Export
           :obfuscate_locations,
           :forced_timezone,
           :status,
+          :result,
           :error,
           :started_at,
           :finished_at,
           :expires_at,
-          :purged,
           :download_count,
           :creator_id,
           :created_at,

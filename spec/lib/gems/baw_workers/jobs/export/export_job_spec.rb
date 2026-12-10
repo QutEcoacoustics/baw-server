@@ -56,7 +56,7 @@ describe BawWorkers::Jobs::Export::ExportJob, :clean_by_truncation do
 
     export.reload
     aggregate_failures do
-      expect(export).to be_status_ready
+      expect(export).to have_attributes(status: 'completed', result: 'ready')
       expect(export.file).to be_attached
       expect(export.file.content_type).to eq('application/zip')
     end
@@ -68,35 +68,36 @@ describe BawWorkers::Jobs::Export::ExportJob, :clean_by_truncation do
     perform_jobs(count: 2, timeout: 15)
 
     aggregate_failures do
-      expect(export.reload).to be_status_ready
+      expect(export.reload).to have_attributes(status: 'completed', result: 'ready')
       expect(export.file).to be_attached
     end
   end
 
-  it 'skips an export that is already working when the job runs for the first time' do
-    export.update!(status: 'working')
+  it 'generates an export left working when the job is re-run after its worker died' do
+    # e.g. a job requeued from the Resque failed queue, which runs again with executions == 1
+    export.work!
 
     BawWorkers::Jobs::Export::ExportJob.enqueue(export)
     perform_jobs(count: 1)
 
     aggregate_failures do
-      expect(export.reload).to be_status_working
-      expect(export.file).not_to be_attached
+      expect(export.reload).to have_attributes(status: 'completed', result: 'ready')
+      expect(export.file).to be_attached
     end
   end
 
-  it 'generates the export when the job is enqueued again after the first job ended with the export failed' do
+  it 'generates the export when the job is enqueued again after the first job ended with a failed result' do
     export.update!(options: export.options.merge('emit_project_license' => true))
     project.update!(license: 'x' * 40)
 
     BawWorkers::Jobs::Export::ExportJob.enqueue(export)
     perform_jobs(count: 1)
-    expect(export.reload).to be_status_failed
+    expect(export.reload).to have_attributes(status: 'completed', result: 'failed')
 
     project.update!(license: 'CC-BY-4.0')
     BawWorkers::Jobs::Export::ExportJob.enqueue(export)
     perform_jobs(count: 1)
 
-    expect(export.reload).to be_status_ready
+    expect(export.reload).to have_attributes(status: 'completed', result: 'ready')
   end
 end

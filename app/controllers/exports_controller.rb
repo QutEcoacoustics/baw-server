@@ -75,7 +75,7 @@ class ExportsController < ApplicationController
   # Handled in Archivable
   # Using callback defined in Archivable
   before_destroy do
-    next unless @export.status_queued? || @export.status_working?
+    next unless @export.queued? || @export.working?
 
     respond_error(:conflict, "Cannot be deleted while `status` is `#{@export.status}`")
   end
@@ -128,12 +128,12 @@ class ExportsController < ApplicationController
 
     raise CustomErrors::GoneError, 'The export has expired or was purged' if export_file_gone?
 
-    if @export.status_failed?
+    if @export.result_failed?
       raise CustomErrors::UnprocessableEntityError.new(@export.error,
-        { export_id: @export.id, status: @export.status })
+        { export_id: @export.id, status: @export.status, result: @export.result })
     end
 
-    unless @export.status_ready?
+    unless @export.result_ready?
       return respond_error(:service_unavailable,
         'The export is not ready yet. Try again later.')
     end
@@ -170,7 +170,7 @@ class ExportsController < ApplicationController
   end
 
   def export_file_gone?
-    @export.status_ready? && (@export.purged? || @export.expires_at&.past?)
+    @export.result_purged? || (@export.result_ready? && @export.expires_at&.past?)
   end
 
   def accessible_exports

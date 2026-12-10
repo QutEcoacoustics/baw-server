@@ -63,7 +63,7 @@ describe 'Exports' do
   end
 
   describe 'destroy' do
-    let(:export) { create(:export, :with_zip_file, creator: owner_user, project:, status: 'ready') }
+    let(:export) { create(:export, :ready_with_zip_file, creator: owner_user, project:) }
 
     after { clear_pending_jobs }
 
@@ -82,24 +82,29 @@ describe 'Exports' do
       expect(Export.exists?(export.id)).to be false
     end
 
-    ['queued', 'working'].each do |status|
+    {
+      queued: :enqueue!,
+      working: :work!
+    }.each do |status, event|
       it "responds with conflict and keeps the export when its status is #{status}" do
-        export.update!(status: status)
+        allow(BawWorkers::Jobs::Export::ExportJob).to receive(:enqueue)
+        active_export = create(:export, creator: owner_user, project:)
+        active_export.public_send(event)
 
-        delete "/exports/#{export.id}", params: nil, **api_headers(owner_token)
+        delete "/exports/#{active_export.id}", params: nil, **api_headers(owner_token)
 
         expect_error(:conflict, "Cannot be deleted while `status` is `#{status}`")
-        expect(Export.exists?(export.id)).to be true
+        expect(Export.exists?(active_export.id)).to be true
       end
     end
 
     it 'responds with forbidden and keeps an export created by a different user' do
-      other_export.update!(status: 'ready')
+      other_ready_export = create(:export, :ready_with_zip_file, creator: writer_user, project:)
 
-      delete "/exports/#{other_export.id}", params: nil, **api_headers(owner_token)
+      delete "/exports/#{other_ready_export.id}", params: nil, **api_headers(owner_token)
 
       expect(response).to have_http_status(:forbidden)
-      expect(Export.exists?(other_export.id)).to be true
+      expect(Export.exists?(other_ready_export.id)).to be true
     end
   end
 
@@ -168,7 +173,7 @@ describe 'Exports' do
     end
 
     describe 'download' do
-      let(:export) { create(:export, :with_zip_file, creator: owner_user, project:, status: 'ready') }
+      let(:export) { create(:export, :ready_with_zip_file, creator: owner_user, project:) }
       let(:token) { export.signed_id(purpose: :export_download) }
 
       context 'when the export is ready' do
@@ -196,7 +201,7 @@ describe 'Exports' do
         end
 
         it 'rejects a valid token that belongs to a different export than the one being requested' do
-          other_export = create(:export, :with_zip_file, creator: owner_user, project:, status: 'ready')
+          other_export = create(:export, :ready_with_zip_file, creator: owner_user, project:)
           other_token = other_export.signed_id(purpose: :export_download)
 
           get "/exports/#{export.id}/download", params: { token: other_token }, **api_headers(anonymous_token)
@@ -206,10 +211,18 @@ describe 'Exports' do
         end
       end
 
-      ['pending', 'queued', 'working'].each do |status|
+      {
+        pending: nil,
+        queued: :enqueue!,
+        working: :work!
+      }.each do |status, event|
         context "when the export is #{status}" do
+          let(:export) { create(:export, creator: owner_user, project:) }
+
+          before { allow(BawWorkers::Jobs::Export::ExportJob).to receive(:enqueue) }
+
           it 'responds with service unavailable when a valid token is given' do
-            export.update!(status: status)
+            export.public_send(event) if event
 
             get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
 
@@ -219,7 +232,12 @@ describe 'Exports' do
       end
 
       context 'when the export has failed' do
-        before { export.update!(status: 'failed', error: 'The export could not be generated') }
+        let(:export) { create(:export, creator: owner_user, project:) }
+
+        before do
+          export.work!
+          export.record_failure!('The export could not be generated')
+        end
 
         it 'responds with unprocessable entity when a valid token is given' do
           get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
@@ -229,7 +247,7 @@ describe 'Exports' do
       end
 
       context 'when the export has expired' do
-        before { export.update!(status: 'ready', expires_at: 1.day.ago) }
+        before { export.update!(expires_at: 1.day.ago) }
 
         it 'responds with gone when a valid token is given' do
           get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
@@ -251,7 +269,7 @@ describe 'Exports' do
 
       context 'when the creator is a reader' do
         let!(:export) do
-          create(:export, :with_zip_file, creator: reader_user, project:, status: 'ready', obfuscate_locations: true)
+          create(:export, :ready_with_zip_file, creator: reader_user, project:, obfuscate_locations: true)
         end
 
         it 'using the token allows downloading the export file' do
@@ -280,7 +298,7 @@ describe 'Exports' do
 
       context 'when the export does not obfuscate locations' do
         let!(:export) do
-          create(:export, :with_zip_file, creator: owner_user, project:, status: 'ready', obfuscate_locations: false)
+          create(:export, :ready_with_zip_file, creator: owner_user, project:, obfuscate_locations: false)
         end
 
         it 'using the token allows downloading the export file' do

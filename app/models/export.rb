@@ -15,9 +15,9 @@
 #  name                                                                                                  :string           not null
 #  obfuscate_locations(null decides from creator permissions at generation time; true always obfuscates) :boolean
 #  options(Additional options for the export)                                                            :jsonb
-#  purged                                                                                                :boolean          default(FALSE), not null
+#  result(Outcome of the export, set once status is completed)                                           :enum
 #  started_at                                                                                            :datetime
-#  status                                                                                                :enum             default("pending"), not null
+#  status                                                                                                :enum             not null
 #  created_at                                                                                            :datetime         not null
 #  updated_at                                                                                            :datetime         not null
 #  creator_id                                                                                            :bigint           not null
@@ -34,34 +34,13 @@
 #  fk_rails_...  (project_id => projects.id) ON DELETE => cascade
 #
 class Export < ApplicationRecord
+  include StateMachine
+  extend Schema
+
   belongs_to :creator, class_name: 'User', inverse_of: :created_exports
   belongs_to :project, inverse_of: :exports
 
   has_one_attached :file
-
-  STATUS_PENDING = 'pending'
-  STATUS_QUEUED  = 'queued'
-  STATUS_WORKING = 'working'
-  STATUS_READY   = 'ready'
-  STATUS_FAILED  = 'failed'
-
-  STATUS_ENUM = {
-    STATUS_PENDING => STATUS_PENDING,
-    STATUS_QUEUED => STATUS_QUEUED,
-    STATUS_WORKING => STATUS_WORKING,
-    STATUS_READY => STATUS_READY,
-    STATUS_FAILED => STATUS_FAILED
-  }.freeze
-
-  enum :status, STATUS_ENUM, prefix: :status, validate: true, instance_methods: false
-
-  def status_ready? = status == STATUS_READY
-  def status_failed? = status == STATUS_FAILED
-  def status_queued? = status == STATUS_QUEUED
-  def status_working? = status == STATUS_WORKING
-
-  include StateMachine
-  extend Schema
 
   EXPORT_TYPE_CAMTRAP_DP = 'camtrap_dp'
 
@@ -78,7 +57,6 @@ class Export < ApplicationRecord
 
   validates :name, length: { minimum: 2, maximum: 255 }
   validates :export_type, presence: true
-  validates :purged, inclusion: { in: [true, false] }
   validates :download_count, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
 
   validate :filter_hash_is_valid, on: :create
@@ -104,16 +82,15 @@ class Export < ApplicationRecord
 
   # Run the generator for the export, handling file attachment and state transitions.
   #
-  # @param (see #claim_for_generation! resume)
   # @return [void]
-  def generate(resume: false)
-    return unless claim_for_generation!(resume:)
+  def generate!
+    return unless claim_for_generation!
 
     build_generator.call do |io, filename, content_type|
       file.attach(io:, filename:, content_type:)
     end
 
-    ready!
+    finish!
     send_completed_email
   rescue UserFacingError => e
     record_failure!(e.message)
@@ -121,35 +98,8 @@ class Export < ApplicationRecord
     # For any unexpected errors, record a user-facing generic message, then re-raise.
     # For a background job, re-raise is handled by ApplicationJob's `discard_on(StandardError)`,
     # which logs the real error and mails an error notification.
-    record_failure!('An unexpected error occurred while generating the export.')
+    record_unexpected_failure
     raise
-  end
-
-  # Enqueue the export for background processing.
-  #
-  # @raise [InvalidTransition] if the export is not pending, failed, or purged.
-  # @raise [BawWorkers::ActiveJob::EnqueueError] if the job is not accepted; the export is left unchanged.
-  def enqueue!
-    # Validates against the locked, reloaded row and rolls back `queued` if the job is rejected.
-    with_lock do
-      queued!
-      BawWorkers::Jobs::Export::ExportJob.enqueue(self)
-    end
-  end
-
-  # Removes the attached file and marks the export purged.
-  #
-  # @raise [InvalidTransition] if the export is queued or being generated.
-  # @return [void]
-  def purge!
-    with_lock do
-      next if purged?
-
-      raise InvalidTransition, "Cannot purge an export that is #{status}" if status_queued? || status_working?
-
-      update!(purged: true)
-      file&.purge
-    end
   end
 
   # Whether the creator's *current* permissions still allow the export to be downloaded.
@@ -169,7 +119,7 @@ class Export < ApplicationRecord
   def self.filter_settings
     fields = [
       :id, :download_count, :error, :expires_at, :export_type, :filter,
-      :finished_at, :forced_timezone, :name, :obfuscate_locations, :options, :purged, :started_at,
+      :finished_at, :forced_timezone, :name, :obfuscate_locations, :options, :result, :started_at,
       :status, :created_at, :updated_at, :creator_id, :project_id
     ]
 
@@ -206,31 +156,24 @@ class Export < ApplicationRecord
     logger.error('Failed to enqueue the completed export email', e)
   end
 
-  # Claims the export for generation, transitioning it to `working` if successful.
+  # `work` either moves the export to `working`, or completes it with a failed result if the creator
+  # no longer has permission to export unobfuscated locations.
   #
-  # @param resume [Boolean] when true, an export with status `working` can be
-  #   claimed for generation (used on job retries). When false (default), an
-  #   export that is already `working` is skipped.
-  # A `nil` obfuscate_locations is resolved to a boolean from the creator's permissions
-  # and saved.
-  #
-  # @raise [UserFacingError] if locations are unobfuscated and the creator no longer owns the project.
-  # @return [Boolean] true if the export is claimed for generation, false if it is not.
-  def claim_for_generation!(resume:)
-    with_lock do
-      next false if status_ready? || (status_working? && !resume)
+  # @return [Boolean] true if the export is now `working`; false if `work` recorded a failure, or if the
+  #   export already has a ready or purged result.
+  def claim_for_generation!
+    work!
+    working?
+  rescue AASM::InvalidTransition
+    false
+  end
 
-      if obfuscate_locations == false && !creator_is_owner?
-        raise UserFacingError, 'obfuscate_locations can only be false while the creator owns the project'
-      end
-
-      # Persist the resolved value (saved by `working!`) so later download checks
-      # see what the generated file actually contains.
-      self.obfuscate_locations = !creator_is_owner? if obfuscate_locations.nil?
-
-      working!(resume:)
-      true
-    end
+  # Records a generic failure message without masking the caller's original exception if it cannot be
+  # recorded: the database may be unavailable, or the export may not have reached `working`.
+  def record_unexpected_failure
+    record_failure!('An unexpected error occurred while generating the export.')
+  rescue ActiveRecord::ActiveRecordError, PG::Error, AASM::InvalidTransition => e
+    logger.error('Failed to record export failure', e)
   end
 
   # Each export type has a generator named after it, e.g. camtrap_dp -> Export::CamtrapDpGenerator,

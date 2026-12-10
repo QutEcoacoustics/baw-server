@@ -8,7 +8,7 @@ describe 'Export permissions' do
   ignore_pending_jobs
 
   let!(:export) {
-    create(:export, :with_zip_file, creator: owner_user, project:, status: 'ready')
+    create(:export, :ready_with_zip_file, creator: owner_user, project:)
   }
 
   given_the_route '/exports' do

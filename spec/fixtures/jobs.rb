@@ -167,7 +167,7 @@ module Fixtures
 
     def perform(export)
       if executions == 1
-        export.update!(status: ::Export::STATUS_WORKING)
+        export.work!
         raise PG::ConnectionBad, 'Simulated connection loss'
       end
 

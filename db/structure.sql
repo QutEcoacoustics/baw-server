@@ -135,6 +135,17 @@ Fields:
 
 
 --
+-- Name: export_result; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.export_result AS ENUM (
+    'ready',
+    'failed',
+    'purged'
+);
+
+
+--
 -- Name: export_status; Type: TYPE; Schema: public; Owner: -
 --
 
@@ -142,8 +153,7 @@ CREATE TYPE public.export_status AS ENUM (
     'pending',
     'queued',
     'working',
-    'ready',
-    'failed'
+    'completed'
 );
 
 
@@ -1593,17 +1603,18 @@ CREATE TABLE public.exports (
     forced_timezone character varying,
     export_type character varying(16) NOT NULL,
     options jsonb,
-    status public.export_status DEFAULT 'pending'::public.export_status NOT NULL,
+    status public.export_status NOT NULL,
+    result public.export_result,
     error text,
     started_at timestamp(6) without time zone,
     finished_at timestamp(6) without time zone,
     expires_at timestamp(6) without time zone,
-    purged boolean DEFAULT false NOT NULL,
     download_count integer DEFAULT 0 NOT NULL,
     creator_id bigint NOT NULL,
     project_id bigint NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT exports_result_set_when_completed CHECK (((status = 'completed'::public.export_status) = (result IS NOT NULL)))
 );
 
 
@@ -1626,6 +1637,13 @@ COMMENT ON COLUMN public.exports.forced_timezone IS 'Optional timezone identifie
 --
 
 COMMENT ON COLUMN public.exports.options IS 'Additional options for the export';
+
+
+--
+-- Name: COLUMN exports.result; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.exports.result IS 'Outcome of the export, set once status is completed';
 
 
 --

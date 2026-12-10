@@ -15,9 +15,9 @@
 #  name                                                                                                  :string           not null
 #  obfuscate_locations(null decides from creator permissions at generation time; true always obfuscates) :boolean
 #  options(Additional options for the export)                                                            :jsonb
-#  purged                                                                                                :boolean          default(FALSE), not null
+#  result(Outcome of the export, set once status is completed)                                           :enum
 #  started_at                                                                                            :datetime
-#  status                                                                                                :enum             default("pending"), not null
+#  status                                                                                                :enum             not null
 #  created_at                                                                                            :datetime         not null
 #  updated_at                                                                                            :datetime         not null
 #  creator_id                                                                                            :bigint           not null
@@ -46,7 +46,6 @@ describe Export do
   it { is_expected.to have_attributes(status: 'pending', download_count: 0) }
   it { is_expected.to validate_length_of(:name).is_at_least(2).is_at_most(255) }
   it { is_expected.to validate_presence_of(:export_type) }
-  it { is_expected.to validate_inclusion_of(:purged).in_array([true, false]) }
   it { is_expected.to validate_numericality_of(:download_count).only_integer.is_greater_than_or_equal_to(0) }
 
   describe 'scopes' do
@@ -157,7 +156,7 @@ describe Export do
     end
   end
 
-  describe '#generate' do
+  describe '#generate!' do
     create_entire_hierarchy
 
     let(:forced_timezone) { nil }
@@ -185,16 +184,16 @@ describe Export do
 
     context 'when successful' do
       it 'enqueues one completed export email when the export becomes ready' do
-        export.generate
+        export.generate!
 
         expect_enqueued_jobs(1, of_class: ActionMailer::MailDeliveryJob)
       end
 
       it 'marks the export ready with a zip file attached' do
-        export.generate
+        export.generate!
 
         expect(export).to have_attributes(
-          status: 'ready', error: nil, started_at: now, finished_at: now, expires_at: now + 7.days,
+          status: 'completed', result: 'ready', error: nil, started_at: now, finished_at: now, expires_at: now + 7.days,
           file: have_attributes(content_type: 'application/zip', filename: have_attributes(extension: 'zip'))
         )
       end
@@ -211,7 +210,7 @@ describe Export do
         before { site.update!(tzinfo_tz: 'Australia/Brisbane') }
 
         it "writes ZIP CSV timestamps with the #{offset} offset" do
-          export.generate
+          export.generate!
 
           expected_start = audio_recording.recorded_date.getlocal(offset)
 
@@ -230,12 +229,12 @@ describe Export do
     end
 
     context 'when the completed email cannot be enqueued' do
-      it 'leaves the export ready' do
+      it 'leaves the export completed with a ready result' do
         allow(ExportMailer).to receive(:completed_export_message).and_raise(Redis::CannotConnectError, 'redis down')
 
-        export.generate
+        export.generate!
 
-        expect(export.reload).to have_attributes(status: 'ready', error: nil, file: be_attached)
+        expect(export.reload).to have_attributes(status: 'completed', result: 'ready', error: nil, file: be_attached)
       end
     end
 
@@ -257,7 +256,7 @@ describe Export do
       end
 
       it 'only exports taggings from the project scope' do
-        export.generate
+        export.generate!
 
         # The creator owns both projects, so the other project's tagging would be
         # exported, if exports were not correctly project scoped.
@@ -270,14 +269,16 @@ describe Export do
       it 'records the failure without raising' do
         allow(exporter).to receive(:new).and_raise(BawWorkers::Export::CamtrapDp::Errors::ValidationError, 'bad data')
 
-        expect { export.generate }.not_to raise_error
-        expect(export.reload).to have_attributes(status: 'failed', error: 'bad data', finished_at: now)
+        expect { export.generate! }.not_to raise_error
+        expect(export.reload).to have_attributes(
+          status: 'completed', result: 'failed', error: 'bad data', finished_at: now
+        )
       end
 
       it 'does not enqueue the completed export email' do
         allow(exporter).to receive(:new).and_raise(BawWorkers::Export::CamtrapDp::Errors::ValidationError, 'bad data')
 
-        export.generate
+        export.generate!
 
         expect_enqueued_jobs(0, of_class: ActionMailer::MailDeliveryJob)
       end
@@ -287,9 +288,9 @@ describe Export do
       it 'records a generic failure and re-raises' do
         allow(exporter).to receive(:new).and_raise(StandardError, 'secret detail')
 
-        expect { export.generate }.to raise_error(StandardError, 'secret detail')
+        expect { export.generate! }.to raise_error(StandardError, 'secret detail')
         expect(export.reload).to have_attributes(
-          status: 'failed', error: 'An unexpected error occurred while generating the export.'
+          status: 'completed', result: 'failed', error: 'An unexpected error occurred while generating the export.'
         )
       end
     end
@@ -297,9 +298,9 @@ describe Export do
     context 'when saving the failure also raises a database error' do
       it 'raises the original error' do
         allow(exporter).to receive(:new).and_raise(StandardError, 'original')
-        allow(export).to receive(:update_columns).and_raise(ActiveRecord::ActiveRecordError, 'db down')
+        allow(export).to receive(:record_failure!).and_raise(ActiveRecord::ActiveRecordError, 'db down')
 
-        expect { export.generate }.to raise_error(StandardError, 'original')
+        expect { export.generate! }.to raise_error(StandardError, 'original')
       end
     end
 
@@ -307,8 +308,8 @@ describe Export do
       it 'raises an error and records the export as failed' do
         allow(exporter).to receive(:new).and_return(instance_double(exporter, call: nil))
 
-        expect { export.generate }.to raise_error(Export::InvalidTransition, /without a file/)
-        expect(export.reload).to have_attributes(status: 'failed', file: be_blank)
+        expect { export.generate! }.to raise_error(AASM::InvalidTransition, /file_attached\?/)
+        expect(export.reload).to have_attributes(status: 'completed', result: 'failed', file: be_blank)
       end
     end
 
@@ -323,10 +324,12 @@ describe Export do
       end
 
       it 'records the failure with a specific message without raising' do
-        expect { export.generate }.not_to raise_error
+        expect { export.generate! }.not_to raise_error
         expect(export.reload).to have_attributes(
-          status: 'failed',
-          error: 'obfuscate_locations can only be false while the creator owns the project',
+          status: 'completed',
+          result: 'failed',
+          error: /Cannot generate an export with obfuscate locations disabled unless you're an owner of this project/,
+          started_at: nil,
           file: be_blank
         )
       end
@@ -338,61 +341,49 @@ describe Export do
       }
 
       it 'saves false when the creator is a project owner' do
-        export.generate
+        export.generate!
 
-        expect(export.reload).to have_attributes(status: 'ready', obfuscate_locations: false)
+        expect(export.reload).to have_attributes(result: 'ready', obfuscate_locations: false)
       end
 
       it 'saves true when the creator is not a project owner' do
         owner_permission.update!(level: 'writer')
 
-        export.generate
+        export.generate!
 
-        expect(export.reload).to have_attributes(status: 'ready', obfuscate_locations: true)
+        expect(export.reload).to have_attributes(result: 'ready', obfuscate_locations: true)
       end
 
       it 'stops allowing the download when the creator is no longer an owner' do
-        export.generate
+        export.generate!
         owner_permission.update!(level: 'reader')
 
         expect(export.reload.creator_can_download?).to be false
       end
     end
 
-    context 'when the export is already working' do
-      let(:export) { super().tap { |e| e.update!(status: 'working') } }
-
-      it 'returns without generating and leaves the export unchanged' do
-        expect { export.generate }.not_to(change { export.reload.attributes })
-        expect(export).to have_attributes(status: 'working', file: be_blank)
-      end
-
-      context 'when resume is true' do
-        it 'generates the export and updates the status to ready' do
-          export.generate(resume: true)
-
-          expect(export.reload).to have_attributes(status: 'ready', error: nil)
-        end
-      end
-    end
-
     context 'when the export is already ready' do
       it 'returns without generating and leaves the export unchanged' do
-        export.generate
+        export.generate!
         export.update!(finished_at: 1.day.ago)
 
-        expect { export.generate }.not_to(change { export.reload.attributes })
-        expect(export).to have_attributes(status: 'ready', file: be_attached)
+        expect { export.generate! }.not_to(change { export.reload.attributes })
+        expect(export).to have_attributes(status: 'completed', result: 'ready', file: be_attached)
       end
     end
 
-    context 'when an export is failed' do
+    context 'when the export has a failed result' do
       it 'clears the previous error and generates the export' do
-        export.update!(status: 'failed', error: 'old error', finished_at: 1.hour.ago)
+        Timecop.freeze(now - 1.hour) do
+          export.work!
+          export.record_failure!('old error')
+        end
 
-        export.generate
+        export.generate!
 
-        expect(export.reload).to have_attributes(status: 'ready', error: nil, started_at: now, finished_at: now)
+        expect(export.reload).to have_attributes(
+          status: 'completed', result: 'ready', error: nil, started_at: now, finished_at: now
+        )
       end
     end
   end
@@ -412,18 +403,19 @@ describe Export do
     end
 
     it 're-enqueues a failed export and clears the previous failure' do
-      export.update!(status: 'failed', error: 'old error', finished_at: 1.hour.ago)
+      export.work!
+      export.record_failure!('old error')
 
       export.enqueue!
 
-      expect(export.reload).to have_attributes(status: 'queued', error: nil, finished_at: nil)
+      expect(export.reload).to have_attributes(status: 'queued', result: nil, error: nil, finished_at: nil)
     end
 
     it 'raises an error and does not enqueue a job for a ready export' do
-      export.update!(status: 'ready')
+      export = create(:export, :ready_with_zip_file)
 
-      expect { export.enqueue! }.to raise_error(Export::InvalidTransition, 'Cannot transition from ready to queued')
-      expect(export.reload.status).to eq('ready')
+      expect { export.enqueue! }.to raise_error(AASM::InvalidTransition, /cannot transition from 'completed'/)
+      expect(export.reload).to have_attributes(status: 'completed', result: 'ready')
       expect(job_class).not_to have_received(:enqueue)
     end
 
@@ -434,47 +426,57 @@ describe Export do
       expect(export.reload.status).to eq('pending')
     end
 
-    it 'enqueues a purged export and sets purged back to false' do
-      export.update!(status: 'ready', purged: true)
+    it 're-enqueues a purged export and clears its previous result' do
+      export = create(:export, :ready_with_zip_file)
+      export.purge!
 
       export.enqueue!
 
-      expect(export.reload).to have_attributes(status: 'queued', purged: false)
+      expect(export.reload).to have_attributes(status: 'queued', result: nil, finished_at: nil, expires_at: nil)
     end
   end
 
   describe '#purge!' do
-    let(:export) { create(:export, :with_zip_file, status: 'ready') }
+    let(:export) { create(:export, :ready_with_zip_file) }
 
-    it 'removes the file and marks the export purged' do
+    it 'removes the file and changes the result to purged' do
       export.purge!
 
-      expect(export.reload).to have_attributes(purged: true, status: 'ready', file: be_blank)
+      expect(export.reload).to have_attributes(status: 'completed', result: 'purged', file: be_blank)
     end
 
-    it 'does not change anything when the export is already purged' do
+    it 'refuses to purge an export that was already purged' do
       export.purge!
 
-      expect { export.purge! }.not_to(change { export.reload.attributes })
+      expect { export.purge! }.to raise_error(AASM::InvalidTransition)
+      expect(export.reload).to have_attributes(status: 'completed', result: 'purged')
     end
 
-    it 'removes the file and marks the export purged when the creator is not a project owner' do
+    it 'purges an export with obfuscate_locations false whose creator is not a project owner' do
       export.update!(obfuscate_locations: false)
 
       export.purge!
 
-      expect(export.reload).to have_attributes(purged: true, file: be_blank)
+      expect(export.reload).to have_attributes(result: 'purged', file: be_blank)
     end
 
-    ['queued', 'working'].each do |status|
-      it "refuses to purge an export that is #{status}" do
-        earlier_copy = Export.find(export.id)
-        export.update!(status:)
+    {
+      queued: :enqueue!,
+      working: :work!
+    }.each do |status, event|
+      it "refuses to purge an export that another process has moved to #{status}" do
+        allow(BawWorkers::Jobs::Export::ExportJob).to receive(:enqueue)
+        export = create(:export, :with_zip_file)
 
-        expect { earlier_copy.purge! }.to raise_error(
-          Export::InvalidTransition, "Cannot purge an export that is #{status}"
+        # still thinks it is pending
+        stale_export = Export.find(export.id)
+
+        export.public_send(event)
+
+        expect { stale_export.purge! }.to raise_error(
+          AASM::InvalidTransition, /Event 'purge' cannot transition from '#{status}'\./
         )
-        expect(export.reload).to have_attributes(purged: be_falsey, file: be_attached)
+        expect(export.reload).to have_attributes(result: nil, file: be_attached)
       end
     end
   end

@@ -9,6 +9,8 @@ module BawWorkers
 
         perform_expects ::Export
 
+        # Repeats ApplicationJob's retry_on, which its discard_on(StandardError) currently overrides.
+        # Remove once https://github.com/QutEcoacoustics/baw-server/issues/1086 is fixed.
         retry_on ::ActiveRecord::DatabaseConnectionError, PG::ConnectionBad, Redis::CannotConnectError, wait: 1.minute,
           attempts: 3
 
@@ -18,9 +20,7 @@ module BawWorkers
         end
 
         def perform(export)
-          # A retry runs with executions > 1, so resume: true. So it's safe
-          # to re-run an export left in working by the previous attempt.
-          export.generate(resume: executions > 1)
+          export.generate!
         end
 
         def create_job_id

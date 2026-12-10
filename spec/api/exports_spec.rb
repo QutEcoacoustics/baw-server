@@ -110,7 +110,7 @@ describe 'exports', type: :request do
       end
 
       response(409, 'export is being generated') do
-        before { export.update!(status: 'working') }
+        before { export.work! }
 
         run_test! do
           expect_error(:conflict, 'Cannot be deleted while `status` is `working`')
@@ -132,7 +132,7 @@ describe 'exports', type: :request do
                      'When omitted, the current user must be the creator of the export.'
 
       response(200, 'successful') do
-        let!(:export) { create(:export, :with_zip_file, creator: admin_user, project:, status: 'ready') }
+        let!(:export) { create(:export, :ready_with_zip_file, creator: admin_user, project:) }
 
         run_test! do
           expect(response.content_type).to eq('application/zip')
@@ -140,7 +140,7 @@ describe 'exports', type: :request do
       end
 
       response(503, 'export is not ready yet') do
-        before { export.update!(status: 'working') }
+        before { export.work! }
 
         run_test! do
           expect_error(:service_unavailable, 'The export is not ready yet. Try again later.')
@@ -148,7 +148,7 @@ describe 'exports', type: :request do
       end
 
       response(410, 'export has expired or was purged') do
-        let!(:export) { create(:export, :with_zip_file, creator: admin_user, project:, status: 'ready') }
+        let!(:export) { create(:export, :ready_with_zip_file, creator: admin_user, project:) }
         before { export.update!(expires_at: 1.day.ago) }
 
         run_test! do
@@ -157,7 +157,10 @@ describe 'exports', type: :request do
       end
 
       response(422, 'export generation failed') do
-        before { export.update!(status: 'failed', error: 'The export could not be generated') }
+        before do
+          export.work!
+          export.record_failure!('The export could not be generated')
+        end
 
         run_test! do
           expect_error(:unprocessable_content, 'The request could not be understood: The export could not be generated')

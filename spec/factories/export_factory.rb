@@ -15,9 +15,9 @@
 #  name                                                                                                  :string           not null
 #  obfuscate_locations(null decides from creator permissions at generation time; true always obfuscates) :boolean
 #  options(Additional options for the export)                                                            :jsonb
-#  purged                                                                                                :boolean          default(FALSE), not null
+#  result(Outcome of the export, set once status is completed)                                           :enum
 #  started_at                                                                                            :datetime
-#  status                                                                                                :enum             default("pending"), not null
+#  status                                                                                                :enum             not null
 #  created_at                                                                                            :datetime         not null
 #  updated_at                                                                                            :datetime         not null
 #  creator_id                                                                                            :bigint           not null
@@ -50,14 +50,14 @@ FactoryBot.define do
       }
     end
 
-    status { 'pending' }
+    # Handled by state machine
+    # status { 'pending' }
 
     started_at { nil }
     finished_at { nil }
     expires_at { nil }
 
     error { nil }
-    purged { false }
 
     download_count { 0 }
 
@@ -75,6 +75,15 @@ FactoryBot.define do
       after(:build) do |export|
         file = Rack::Test::UploadedFile.new(Fixtures.zip_fixture, 'application/zip')
         export.file.attach(file)
+      end
+    end
+
+    trait :ready_with_zip_file do
+      with_zip_file
+
+      after(:create) do |export|
+        export.work!
+        export.finish!
       end
     end
   end
