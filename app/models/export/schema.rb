@@ -20,8 +20,9 @@ class Export
             enum: Export::EXPORT_TYPE_ENUM.values,
             description: 'The kind of package to generate, which also determines the shape of `options`.'
           },
-          project_id: Api::Schema.id(read_only: false).merge(
-            description: 'The project to export data from.' \
+          project_id: Api::Schema.id(
+            read_only: false,
+            description: 'The project to export data from. ' \
                          'The current user must have at least reader access to the project.'
           ),
           filter: {
@@ -75,7 +76,9 @@ class Export
           },
           started_at: Api::Schema.date(nullable: true, read_only: true),
           finished_at: Api::Schema.date(nullable: true, read_only: true),
-          expires_at: Api::Schema.date(nullable: true, read_only: true).merge(
+          expires_at: Api::Schema.date(
+            nullable: true,
+            read_only: true,
             description: 'When the file stops being available for download. Only set once `result` is `ready`.'
           ),
           download_count: {

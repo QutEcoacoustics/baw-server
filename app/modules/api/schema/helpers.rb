@@ -36,16 +36,25 @@ module Api
         }
       end
 
-      def id(nullable: false, read_only: true)
-        { '$ref' => nullable ? '#/components/schemas/nullableId' : '#/components/schemas/id', readOnly: read_only }
+      def id(nullable: false, read_only: true, description: nil)
+        {
+          '$ref' => nullable ? '#/components/schemas/nullableId' : '#/components/schemas/id',
+          readOnly: read_only,
+          description:
+        }.compact
       end
 
       def ids(nullable: false, read_only: false)
         { type: nullable ? ['null', 'array'] : 'array', items: id, readOnly: read_only }
       end
 
-      def date(nullable: false, read_only: false)
-        { type: nullable ? ['null', 'string'] : 'string', format: 'date-time', readOnly: read_only }
+      def date(nullable: false, read_only: false, description: nil)
+        {
+          type: nullable ? ['null', 'string'] : 'string',
+          format: 'date-time',
+          readOnly: read_only,
+          description:
+        }.compact
       end
 
       def uuid
