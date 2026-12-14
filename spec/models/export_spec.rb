@@ -242,7 +242,7 @@ describe Export do
       let(:other_project) { create(:project, creator: owner_user) }
       let(:other_site) { create(:site_with_lat_long, creator: owner_user, projects: [other_project], region: nil) }
       let(:other_recording) { create(:audio_recording, site: other_site, creator: owner_user, uploader: owner_user) }
-      let(:filter) { { 'audio_events.audio_recording_id': { in: [audio_recording.id, other_recording.id] } } }
+      let(:filter) { { audio_recording_id: { in: [audio_recording.id, other_recording.id] } } }
 
       let(:exported_observations) {
         zip = Zip::File.open_buffer(export.file.download)
@@ -255,13 +255,13 @@ describe Export do
         create(:tagging, audio_event: other_event, tag: tag, creator: owner_user)
       end
 
-      it 'only exports taggings from the project scope' do
+      it 'only exports audio events from the project scope' do
         export.generate!
 
-        # The creator owns both projects, so the other project's tagging would be
+        # The creator owns both projects, so the other project's audio event would be
         # exported, if exports were not correctly project scoped.
         expect(exported_observations).not_to be_empty
-        expect(exported_observations).to all(end_with("/taggings/#{tagging.id}"))
+        expect(exported_observations).to all(end_with("/audio_events/#{audio_event.id}"))
       end
     end
 

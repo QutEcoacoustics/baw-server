@@ -27,7 +27,7 @@ class Export
           ),
           filter: {
             type: 'object',
-            description: 'A filter applied to the data being exported (the taggings of audio events in the ' \
+            description: 'A filter applied to the data being exported (the audio events in the ' \
                          'project), in the same format as the `filter` property of a filter request body. ' \
                          'It must be the inner filter only: it cannot contain `filter`, `projection`, `paging`, ' \
                          'or `sorting` keys. Use `{}` to export everything the creator can access in the project.'

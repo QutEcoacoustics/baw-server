@@ -51,15 +51,6 @@ class Tagging < ApplicationRecord
   # postgres-specific
   scope :count_unique, -> { Tagging.select(:tag_id).distinct.count }
 
-  def global_identifier
-    Api::UrlHelpers.global_identifier(
-      :audio_recording_audio_event_tagging_path,
-      audio_recording_id: audio_event.audio_recording_id,
-      audio_event_id: audio_event_id,
-      id: id
-    )
-  end
-
   # Define filter api settings
   def self.filter_settings
     {

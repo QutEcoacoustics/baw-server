@@ -7,7 +7,7 @@ module BawWorkers
       # NOTE: ALA exports will be limited to a single project, enforced upstream, not in this module.
       # NOTE: :should_obfuscate option is respected by this module; the ability will be enforced in the controller
       #
-      # The exporter orchestrates a Camtrap Data Package export from a given filter of taggings.
+      # The exporter orchestrates a Camtrap Data Package export from a given filter of audio events.
       # It generates a zip file containing the CSV tables and the datapackage.json file describing the package.
       class Exporter
         BATCH_SIZE = 1000
@@ -45,7 +45,7 @@ module BawWorkers
           :forced_timezone
         )
 
-        # @param filter [ActiveRecord::Relation<Tagging>] a filter of taggings to export
+        # @param filter [ActiveRecord::Relation<AudioEvent>] a filter of audio events to export
         # @param exporter_options [RequiredExporterOptions] options required to build a complete Camtrap Data Package
         def initialize(filter, exporter_options)
           validate_filter(filter)
@@ -93,16 +93,16 @@ module BawWorkers
           deployments = DeploymentAccumulator.new(forced_timezone: @options.forced_timezone)
 
           # Using find_each with default batch size to avoid pulling all records into memory at once.
-          included.find_each(batch_size: BATCH_SIZE) do |tagging|
-            deployment = deployments.add_or_update(tagging)
-            first_media = audio_recordings.add?(tagging.audio_event.audio_recording_id)
+          included.find_each(batch_size: BATCH_SIZE) do |audio_event|
+            deployment = deployments.add_or_update(audio_event)
+            first_media = audio_recordings.add?(audio_event.audio_recording_id)
 
-            observation = Table::Observation.mapping(tagging, deployment)
+            observation = Table::Observation.mapping(audio_event, deployment)
             scientific_names << observation.scientificName if observation.scientificName.present?
             table_writers.observations << observation.ordered_values
 
             if first_media
-              table_writers.media << Table::Media.mapping(tagging.audio_event.audio_recording,
+              table_writers.media << Table::Media.mapping(audio_event.audio_recording,
                 deployment).ordered_values
             end
 
@@ -150,7 +150,7 @@ module BawWorkers
         def validate_filter(filter)
           message = 'Expected filter to be '
           raise ArgumentError, "#{message}ActiveRecord::Relation" unless filter.is_a?(::ActiveRecord::Relation)
-          raise ArgumentError, "#{message}Tagging relation" unless filter.klass == Tagging
+          raise ArgumentError, "#{message}AudioEvent relation" unless filter.klass == AudioEvent
         end
 
         def validate_exporter_options(exporter_options)
@@ -159,13 +159,14 @@ module BawWorkers
           raise ArgumentError, 'exporter_options must be a RequiredExporterOptions object'
         end
 
-        # Eager load audio_events because each audio_event usually has one tagging, so a join avoids
-        # repeated queries, and audio_event columns are mostly small scalars, so the joined rows stay cheap.
-        # Then preload recording and site to avoid duplicating their larger JSON blobs across tagging rows.
+        # Load the associations needed to build export rows once per batch,
+        # rather than querying them for each audio event.
         def included
-          @filter
-            .eager_load(:audio_event)
-            .preload(:tag, :creator, audio_event: [:provenance, { audio_recording: :site }])
+          @filter.preload(
+            :creator, :provenance,
+            taggings: [:tag, :creator],
+            audio_recording: :site
+          )
         end
 
         # @param writer [CSV] a CSV writer for the deployments table

@@ -3,7 +3,7 @@
 module BawWorkers
   module Export
     module CamtrapDp
-      # Accumulate deployment related metadata for taggings.
+      # Accumulate deployment related metadata for audio events.
       #
       # We use Site as a proxy for a deployment, and calculate deployment start and end time based on all audio
       # recordings at the site, because we don't track deployments in the database.
@@ -47,17 +47,17 @@ module BawWorkers
           end
         }
 
-        # Add a deployment for the tagging's site if it doesn't exist. Initialize the deployment's timezone based on the
-        # site's timezone, unless a forced_timezone was provided to the accumulator.
+        # Add a deployment for the audio event's site if it doesn't exist. Initialize the deployment's timezone
+        # based on the site's timezone, unless a forced_timezone was provided to the accumulator.
         #
         # This isn't a problem now, but it's worth noting: deployments are keyed by site_id, and site is cached the
         # first time seen. So when using find_each in batches, the same site from a later batch will have a different
         # object_id than the cached site object.
         #
-        # @param tagging [Tagging] the tagging for the deployment
-        # @return [Deployment] the new or updated deployment for the tagging's site
-        def add_or_update(tagging)
-          audio_recording = tagging.audio_event.audio_recording
+        # @param audio_event [AudioEvent] the audio event for the deployment
+        # @return [Deployment] the new or updated deployment for the audio event's site
+        def add_or_update(audio_event)
+          audio_recording = audio_event.audio_recording
           @deployments[audio_recording.site_id] ||= build_deployment(audio_recording.site)
         end
 

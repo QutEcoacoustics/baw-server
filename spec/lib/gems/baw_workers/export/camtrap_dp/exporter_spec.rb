@@ -18,9 +18,7 @@ describe BawWorkers::Export::CamtrapDp::Exporter do
     )
   end
 
-  let(:filter) {
-    Tagging.joins(:tag).where(tags: { type_of_tag: 'species_name', is_taxonomic: true })
-  }
+  let(:filter) { AudioEvent.all }
 
   let!(:export_tagging) do
     create(:tagging, audio_event:, tag: create(:tag_taxonomic_true_species), creator: writer_user)
@@ -32,10 +30,10 @@ describe BawWorkers::Export::CamtrapDp::Exporter do
     it { expect { subject }.to raise_error(ArgumentError, 'Expected filter to be ActiveRecord::Relation') }
   end
 
-  context 'with a missing Tagging relation on filter' do
-    let(:filter) { AudioEvent.all }
+  context 'with a missing AudioEvent relation on filter' do
+    let(:filter) { Tagging.all }
 
-    it { expect { subject }.to raise_error(ArgumentError, /Expected filter to be Tagging relation/) }
+    it { expect { subject }.to raise_error(ArgumentError, /Expected filter to be AudioEvent relation/) }
   end
 
   context 'with invalid exporter options' do
@@ -171,7 +169,7 @@ describe BawWorkers::Export::CamtrapDp::Exporter do
     end
 
     context 'with zero rows returned by the filter' do
-      let(:filter) { Tagging.none }
+      let(:filter) { AudioEvent.none }
 
       it 'raises an error' do
         expect { subject.call { nil } }.to raise_error(
@@ -251,7 +249,7 @@ describe BawWorkers::Export::CamtrapDp::Exporter do
         'deploymentID' => "#{authority}/sites/#{site.id}"
       )
       expect(rows[:observations].first).to include(
-        'observationID' => "#{authority}/audio_recordings/#{audio_recording.id}/audio_events/#{audio_event.id}/taggings/#{export_tagging.id}",
+        'observationID' => "#{authority}/audio_recordings/#{audio_recording.id}/audio_events/#{audio_event.id}",
         'deploymentID' => "#{authority}/sites/#{site.id}",
         'mediaID' => "#{authority}/audio_recordings/#{audio_recording.id}"
       )

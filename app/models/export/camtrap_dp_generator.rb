@@ -32,12 +32,13 @@ class Export
       BawWorkers::Export::CamtrapDp::Exporter.new(filter_as_relation, exporter_options)
     end
 
-    # Taggings, filtered and scoped to the creator's permissions on the project.
+    # Audio events, filtered and scoped to the creator's permissions on the project.
     def filter_as_relation
-      base_scope = Access::ByPermission.audio_events_tags(@export.creator, project_ids: [@export.project.id])
+      base_scope = Access::ByPermissionTable.audio_events(@export.creator, level: Access::Permission::READER,
+        project_ids: [@export.project.id])
       whole_filter = { filter: @export.filter }
 
-      query = Filter::Query.new(whole_filter, base_scope, Tagging, Tagging.filter_settings)
+      query = Filter::Query.new(whole_filter, base_scope, AudioEvent, AudioEvent.filter_settings)
       query.query_filter(query.query_base)
     end
 

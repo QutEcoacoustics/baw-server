@@ -121,6 +121,12 @@ module BawWorkers
             'species_name',
             'common_name'
           ]
+          # Determines which tagging is primary; unlisted tag types sort last.
+          TAG_TYPE_SORT_ORDER = {
+            'species_name' => 0,
+            'common_name' => 1,
+            'general' => 2
+          }.freeze
           GENERAL_TEXT_UNKNOWN = anchored_union(
             /unknown/i,
             /unknown_\d+/i,
@@ -147,6 +153,8 @@ module BawWorkers
 
           # Temporary solution; remove after https://github.com/QutEcoacoustics/baw-server/issues/1009.
           def self.observation_type(tag)
+            return 'unclassified' if tag.nil?
+
             case [tag.type_of_tag, tag.text]
             in [type, _] if TYPE_OF_ANIMAL.include?(type)
               'animal'
@@ -161,6 +169,30 @@ module BawWorkers
             end
           end
 
+          # Return a concatenated description of the text for the primary
+          # tag (if not a species tag) and the 'type' and 'text' for each
+          # additional tag, or nil if no tag is present.
+          #
+          # @param primary_tag [Tag] the primary tag to summarise.
+          # @param additional_tags [Array<Tag>] any additional tags to include in the summary
+          def self.observation_comments(primary_tag, additional_tags)
+            return nil if primary_tag.blank?
+
+            tag_string = "Text: #{primary_tag.text}" if primary_tag.type_of_tag != 'species_name'
+
+            return tag_string if additional_tags.blank?
+
+            additional_tags_string = additional_tags
+              .map { |additional_tag| "type: #{additional_tag.type_of_tag}, text: #{additional_tag.text}" }
+              .join('; ')
+
+            if tag_string.present?
+              tag_string + "; Additional tags: #{additional_tags_string}"
+            else
+              "Additional tags: #{additional_tags_string}"
+            end
+          end
+
           # Fields not covered by the standard that we would like to include in the export:
           #
           # audio_event.score - The score is unbounded and not a probability, so it cannot be used for classificationProbability.
@@ -170,25 +202,32 @@ module BawWorkers
           # either as key:value pairs in the observationTags field, or as a custom table with a schema.  Also see the
           # community feedback issue from the bioacoustic extension report https://github.com/tdwg/camtrap-dp/issues/457
           #
-          # @param tagging [Tagging] the tagging to map
-          # @param deployment [DeploymentAccumulator::Deployment] the deployment metadata for the tagging; its
+          # @param audio_event [AudioEvent] the audio event to map
+          # @param deployment [DeploymentAccumulator::Deployment] the deployment metadata for the audio event; its
           #   `ensure_timezone` method applies the forced UTC offset, site timezone, or UTC fallback.
           # @return [Observation] the observation struct with the mapped values
-          def self.mapping(tagging, deployment)
-            audio_event = tagging.audio_event
+          def self.mapping(audio_event, deployment)
             audio_recording = audio_event.audio_recording
 
-            classification_method = audio_event.provenance&.machine_generated? ? 'machine' : nil
+            primary_tagging, *additional_taggings = audio_event.taggings.sort_by { |tagging|
+              TAG_TYPE_SORT_ORDER.fetch(tagging.tag.type_of_tag, TAG_TYPE_SORT_ORDER.size)
+            }
+            primary_tag = primary_tagging&.tag
 
-            classified_by = audio_event.provenance&.name || tagging.creator.full_name
+            if primary_tagging.present?
+              classification_method = audio_event.provenance&.machine_generated? ? 'machine' : nil
+              classified_by = audio_event.provenance&.name || primary_tagging.creator.full_name
+              classification_timestamp = deployment.ensure_timezone(primary_tagging.created_at)
+            end
 
-            scientific_name = tagging.tag.type_of_tag == 'species_name' ? tagging.tag.text : nil
+            scientific_name = primary_tag.text if primary_tag&.type_of_tag == 'species_name'
 
-            observation_type = observation_type(tagging.tag)
+            observation_type = observation_type(primary_tag)
+            observation_comments = observation_comments(primary_tag, additional_taggings.map(&:tag))
 
             # Drop nil values before initializing the struct to prevent type errors.
             attributes = {
-              observationID: tagging.global_identifier,
+              observationID: audio_event.global_identifier,
               deploymentID: deployment.site.global_identifier,
               mediaID: audio_recording.global_identifier,
               # eventID:,
@@ -216,11 +255,11 @@ module BawWorkers
               frequencyHigh: audio_event.high_frequency_hertz,
               classificationMethod: classification_method,
               classifiedBy: classified_by,
-              classificationTimestamp: deployment.ensure_timezone(tagging.created_at)
+              classificationTimestamp: classification_timestamp,
               # classificationProbability:,
               # classificationConfirmation:,
               # observationTags:,
-              # observationComments
+              observationComments: observation_comments
             }.compact
 
             Observation.new(attributes)

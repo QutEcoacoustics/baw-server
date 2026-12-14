@@ -18,7 +18,7 @@ describe BawWorkers::Export::CamtrapDp::Validator do
     )
   end
 
-  let(:filter) { Tagging.joins(:tag).where(tags: { type_of_tag: 'species_name', is_taxonomic: true }) }
+  let(:filter) { AudioEvent.all }
 
   let!(:export_tagging) {
     create(:tagging, audio_event:, tag: create(:tag_taxonomic_true_species), creator: writer_user)

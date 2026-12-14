@@ -13,6 +13,14 @@ describe Api::GlobalIdentifiers do
     end
   end
 
+  describe 'AudioEvent#global_identifier' do
+    it 'produces a global identifier with the configured authority and the audio event path' do
+      expect(audio_event.global_identifier).to eq(
+        "#{authority}/audio_recordings/#{audio_recording.id}/audio_events/#{audio_event.id}"
+      )
+    end
+  end
+
   describe 'Script#global_identifier' do
     it 'produces a global identifier with the configured authority and the script path' do
       expect(script.global_identifier).to eq(

@@ -126,6 +126,14 @@ class AudioEvent < ApplicationRecord
     audio_recording.recorded_date + end_time_seconds.seconds
   end
 
+  def global_identifier
+    Api::UrlHelpers.global_identifier(
+      :audio_recording_audio_event_path,
+      audio_recording_id: audio_recording_id,
+      id: id
+    )
+  end
+
   def self.start_date_arel
     Arel.grouping(
       AudioRecording.arel_table[:recorded_date] +
