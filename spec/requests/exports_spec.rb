@@ -117,7 +117,7 @@ describe 'Exports' do
         name: 'Test Export',
         filter: {},
         project_id: project.id,
-        options: {
+        export_options: {
           contributors: [{ title: 'Alice' }],
           project_capture_method: ['continuous'],
           project_sampling_design: 'systematicRandom'
@@ -140,7 +140,7 @@ describe 'Exports' do
           name: 'Test Export',
           filter: {},
           forced_timezone: nil,
-          options: params[:options],
+          export_options: params[:export_options],
           token: be_a(String),
           exchange_url: "http://web:3000/exports/#{export.id}/download?token=#{api_data[:token]}",
           expires_at: export.expires_at

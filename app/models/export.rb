@@ -14,7 +14,7 @@
 #  forced_timezone(Optional timezone identifier applied to all exported timestamps)                      :string
 #  name                                                                                                  :string           not null
 #  obfuscate_locations(null decides from creator permissions at generation time; true always obfuscates) :boolean
-#  options(Additional options for the export)                                                            :jsonb
+#  export_options(Additional options for the export)                                                     :jsonb
 #  result(Outcome of the export, set once status is completed)                                           :enum
 #  started_at                                                                                            :datetime
 #  status                                                                                                :enum             not null
@@ -119,7 +119,7 @@ class Export < ApplicationRecord
   def self.filter_settings
     fields = [
       :id, :download_count, :error, :expires_at, :export_type, :filter,
-      :finished_at, :forced_timezone, :name, :obfuscate_locations, :options, :result, :started_at,
+      :finished_at, :forced_timezone, :name, :obfuscate_locations, :export_options, :result, :started_at,
       :status, :created_at, :updated_at, :creator_id, :project_id
     ]
 
@@ -135,7 +135,7 @@ class Export < ApplicationRecord
           forced_timezone: nil,
           project_id: nil,
           filter: nil,
-          options: nil
+          export_options: nil
         }
       },
       controller: :exports,
@@ -185,11 +185,11 @@ class Export < ApplicationRecord
   end
 
   def validate_options_camtrap_dp
-    result = CamtrapDpOptionsContract.new.call(options || {})
+    result = CamtrapDpOptionsContract.new.call(export_options || {})
     return if result.success?
 
     result.errors.each do |error|
-      errors.add(:options, "#{error.path.join('.')} #{error.text}")
+      errors.add(:export_options, "#{error.path.join('.')} #{error.text}")
     end
   end
 

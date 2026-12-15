@@ -16,7 +16,7 @@ class CreateExports < ActiveRecord::Migration[8.0]
         comment: 'Optional timezone identifier applied to all exported timestamps'
 
       t.string     :export_type, limit: 16, null: false
-      t.jsonb      :options, comment: 'Additional options for the export'
+      t.jsonb      :export_options, comment: 'Additional options for the export'
 
       # No database default: AASM sets the initial state so its callbacks run.
       t.column     :status, :export_status, null: false

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class Export
-  # The OpenAPI schema of the `options` of a camtrap_dp export.
+  # The OpenAPI schema of the `export_options` of a camtrap_dp export.
   module CamtrapDpOptionsSchema
     Types = BawWorkers::Export::CamtrapDp::Types
 

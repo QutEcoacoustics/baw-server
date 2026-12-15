@@ -5,7 +5,7 @@ class ExportsController < ApplicationController
   include Api::ControllerHelper
 
   # A user with a valid token can access the action without authorization.
-  skip_authorization_check only: [:download]
+  skip_authorization_check only: [:download], if: :download_token?
 
   def should_authenticate_user?
     return false if action_sym == :download
@@ -101,7 +101,7 @@ class ExportsController < ApplicationController
       :obfuscate_locations,
       :project_id,
       filter: {},
-      options: {}
+      export_options: {}
     )
   end
 

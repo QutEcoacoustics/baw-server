@@ -23,7 +23,7 @@ describe 'Export permissions' do
           name: 'permissions',
           project_id: project.id,
           filter: {},
-          options: {
+          export_options: {
             contributors: [{ title: 'Alice' }],
             project_capture_method: ['continuous'],
             project_sampling_design: 'systematicRandom'

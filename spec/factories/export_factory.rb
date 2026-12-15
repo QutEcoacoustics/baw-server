@@ -14,7 +14,7 @@
 #  forced_timezone(Optional timezone identifier applied to all exported timestamps)                      :string
 #  name                                                                                                  :string           not null
 #  obfuscate_locations(null decides from creator permissions at generation time; true always obfuscates) :boolean
-#  options(Additional options for the export)                                                            :jsonb
+#  export_options(Additional options for the export)                                                     :jsonb
 #  result(Outcome of the export, set once status is completed)                                           :enum
 #  started_at                                                                                            :datetime
 #  status                                                                                                :enum             not null
@@ -42,7 +42,7 @@ FactoryBot.define do
     export_type { 'camtrap_dp' }
 
     filter { {} }
-    options do
+    export_options do
       {
         contributors: [{ title: 'Alice' }],
         project_capture_method: ['continuous'],

@@ -18,7 +18,7 @@ class Export
           export_type: {
             type: 'string',
             enum: Export::EXPORT_TYPE_ENUM.values,
-            description: 'The kind of package to generate, which also determines the shape of `options`.'
+            description: 'The kind of package to generate, which also determines the shape of `export_options`.'
           },
           project_id: Api::Schema.id(
             read_only: false,
@@ -32,7 +32,7 @@ class Export
                          'It must be the inner filter only: it cannot contain `filter`, `projection`, `paging`, ' \
                          'or `sorting` keys. Use `{}` to export everything the creator can access in the project.'
           },
-          options: { oneOf: Export::EXPORT_TYPE_ENUM.values.map { |type|
+          export_options: { oneOf: Export::EXPORT_TYPE_ENUM.values.map { |type|
             const_get("#{type.camelize}OptionsSchema", false).schema
           } },
           obfuscate_locations: {
@@ -95,7 +95,7 @@ class Export
           :export_type,
           :project_id,
           :filter,
-          :options,
+          :export_options,
           :obfuscate_locations,
           :forced_timezone,
           :status,

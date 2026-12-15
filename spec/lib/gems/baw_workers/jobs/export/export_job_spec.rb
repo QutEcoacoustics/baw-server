@@ -24,7 +24,7 @@ describe BawWorkers::Jobs::Export::ExportJob, :clean_by_truncation do
       contributors: [{ title: 'Alice', path: 'http://www.test' }]
     }
 
-    create(:export, creator: owner_user, project: project, name: 'My Package', options: options)
+    create(:export, creator: owner_user, project: project, name: 'My Package', export_options: options)
   }
 
   context 'when checking basic job behaviour' do
@@ -87,7 +87,7 @@ describe BawWorkers::Jobs::Export::ExportJob, :clean_by_truncation do
   end
 
   it 'generates the export when the job is enqueued again after the first job ended with a failed result' do
-    export.update!(options: export.options.merge('emit_project_license' => true))
+    export.update!(export_options: export.export_options.merge('emit_project_license' => true))
     project.update!(license: 'x' * 40)
 
     BawWorkers::Jobs::Export::ExportJob.enqueue(export)

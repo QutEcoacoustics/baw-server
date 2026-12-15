@@ -14,7 +14,7 @@
 #  forced_timezone(Optional timezone identifier applied to all exported timestamps)                      :string
 #  name                                                                                                  :string           not null
 #  obfuscate_locations(null decides from creator permissions at generation time; true always obfuscates) :boolean
-#  options(Additional options for the export)                                                            :jsonb
+#  export_options(Additional options for the export)                                                     :jsonb
 #  result(Outcome of the export, set once status is completed)                                           :enum
 #  started_at                                                                                            :datetime
 #  status                                                                                                :enum             not null
@@ -83,10 +83,10 @@ describe Export do
       expect(errors[:file]).to eq(['must be a zip file'])
     end
 
-    it 'adds an error to options when a camtrap_dp option has a value that is not allowed' do
-      export.options = { project_capture_method: ['invalid'] }
+    it 'adds an error to export_options when a camtrap_dp option has a value that is not allowed' do
+      export.export_options = { project_capture_method: ['invalid'] }
 
-      expect(errors[:options]).to include(
+      expect(errors[:export_options]).to include(
         'project_capture_method.0 must be one of: activityDetection, continuous, recordingSchedule'
       )
     end
@@ -162,7 +162,8 @@ describe Export do
     let(:forced_timezone) { nil }
 
     let(:export) {
-      create(:export, creator: owner_user, project:, options: options, filter: filter, forced_timezone: forced_timezone)
+      create(:export, creator: owner_user, project:, export_options: options, filter: filter,
+        forced_timezone: forced_timezone)
     }
 
     let(:exporter) { BawWorkers::Export::CamtrapDp::Exporter }
@@ -315,7 +316,7 @@ describe Export do
 
     context 'when obfuscate_locations is false and the creator is no longer a project owner' do
       let(:export) {
-        create(:export, creator: owner_user, project:, options:, filter:, obfuscate_locations: false)
+        create(:export, creator: owner_user, project:, export_options: options, filter:, obfuscate_locations: false)
       }
 
       before do
@@ -337,7 +338,7 @@ describe Export do
 
     context 'when obfuscate_locations is nil' do
       let(:export) {
-        create(:export, creator: owner_user, project:, options:, filter:, obfuscate_locations: nil)
+        create(:export, creator: owner_user, project:, export_options: options, filter:, obfuscate_locations: nil)
       }
 
       it 'saves false when the creator is a project owner' do

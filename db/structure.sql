@@ -1602,7 +1602,7 @@ CREATE TABLE public.exports (
     obfuscate_locations boolean,
     forced_timezone character varying,
     export_type character varying(16) NOT NULL,
-    options jsonb,
+    export_options jsonb,
     status public.export_status NOT NULL,
     result public.export_result,
     error text,
@@ -1633,10 +1633,10 @@ COMMENT ON COLUMN public.exports.forced_timezone IS 'Optional timezone identifie
 
 
 --
--- Name: COLUMN exports.options; Type: COMMENT; Schema: public; Owner: -
+-- Name: COLUMN exports.export_options; Type: COMMENT; Schema: public; Owner: -
 --
 
-COMMENT ON COLUMN public.exports.options IS 'Additional options for the export';
+COMMENT ON COLUMN public.exports.export_options IS 'Additional options for the export';
 
 
 --

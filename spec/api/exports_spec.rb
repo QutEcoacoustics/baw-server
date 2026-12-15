@@ -47,7 +47,7 @@ describe 'exports', type: :request do
               name: 'Documented export',
               project_id: project.id,
               filter: {},
-              options: {
+              export_options: {
                 contributors: [{ title: 'Alice' }],
                 project_capture_method: ['continuous'],
                 project_sampling_design: 'systematicRandom'
@@ -69,7 +69,7 @@ describe 'exports', type: :request do
               name: 'Invalid export',
               project_id: project.id,
               filter: {},
-              options: {}
+              export_options: {}
             }
           }
         end

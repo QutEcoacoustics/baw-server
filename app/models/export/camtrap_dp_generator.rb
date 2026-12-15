@@ -44,7 +44,7 @@ class Export
 
     # @return [BawWorkers::Export::CamtrapDp::Exporter::RequiredExporterOptions]
     def exporter_options
-      options = @export.options || {}
+      options = @export.export_options || {}
 
       BawWorkers::Export::CamtrapDp::Exporter::RequiredExporterOptions.new(
         user: @export.creator,
