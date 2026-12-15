@@ -266,22 +266,33 @@ describe Export do
       end
     end
 
-    context 'when the exporter raises a CamtrapDpError' do
+    context 'when the exporter raises a Camtrap DP InputError' do
       it 'records the failure without raising' do
-        allow(exporter).to receive(:new).and_raise(BawWorkers::Export::CamtrapDp::Errors::ValidationError, 'bad data')
+        allow(exporter).to receive(:new).and_raise(BawWorkers::Export::CamtrapDp::Errors::NoDataError, 'no data')
 
         expect { export.generate! }.not_to raise_error
         expect(export.reload).to have_attributes(
-          status: 'completed', result: 'failed', error: 'bad data', finished_at: now
+          status: 'completed', result: 'failed', error: 'no data', finished_at: now
         )
       end
 
       it 'does not enqueue the completed export email' do
-        allow(exporter).to receive(:new).and_raise(BawWorkers::Export::CamtrapDp::Errors::ValidationError, 'bad data')
+        allow(exporter).to receive(:new).and_raise(BawWorkers::Export::CamtrapDp::Errors::NoDataError, 'no data')
 
         export.generate!
 
         expect_enqueued_jobs(0, of_class: ActionMailer::MailDeliveryJob)
+      end
+    end
+
+    context 'when the exporter raises a Camtrap DP ValidationError' do
+      it 'records a generic failure and re-raises' do
+        allow(exporter).to receive(:new).and_raise(BawWorkers::Export::CamtrapDp::Errors::ValidationError, 'bad data')
+
+        expect { export.generate! }.to raise_error(BawWorkers::Export::CamtrapDp::Errors::ValidationError, 'bad data')
+        expect(export.reload).to have_attributes(
+          status: 'completed', result: 'failed', error: 'An unexpected error occurred while generating the export.'
+        )
       end
     end
 

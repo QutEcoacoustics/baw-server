@@ -23,7 +23,7 @@ class Export
           yield io, File.basename(manifest.zip_path), 'application/zip'
         end
       end
-    rescue BawWorkers::Export::CamtrapDp::Errors::CamtrapDpError => e
+    rescue BawWorkers::Export::CamtrapDp::Errors::InputError => e
       raise Export::UserFacingError, e.message
     end
 

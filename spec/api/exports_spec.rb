@@ -156,14 +156,14 @@ describe 'exports', type: :request do
         end
       end
 
-      response(422, 'export generation failed') do
+      response(500, 'export generation failed') do
         before do
           export.work!
           export.record_failure!('The export could not be generated')
         end
 
         run_test! do
-          expect_error(:unprocessable_content, 'The request could not be understood: The export could not be generated')
+          expect_error(:internal_server_error, 'The export could not be generated')
         end
       end
     end

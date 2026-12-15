@@ -129,8 +129,8 @@ class ExportsController < ApplicationController
     raise CustomErrors::GoneError, 'The export has expired or was purged' if export_file_gone?
 
     if @export.result_failed?
-      raise CustomErrors::UnprocessableEntityError.new(@export.error,
-        { export_id: @export.id, status: @export.status, result: @export.result })
+      return respond_error(:internal_server_error, @export.error,
+        { error_info: { export_id: @export.id, status: @export.status, result: @export.result } })
     end
 
     unless @export.result_ready?

@@ -239,10 +239,10 @@ describe 'Exports' do
           export.record_failure!('The export could not be generated')
         end
 
-        it 'responds with unprocessable entity when a valid token is given' do
+        it 'responds with internal server error when a valid token is given' do
           get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
 
-          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response).to have_http_status(:internal_server_error)
         end
       end
 
