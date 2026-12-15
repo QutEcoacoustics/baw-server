@@ -19,7 +19,7 @@
   \.
 
 %p
-  =link_to "Download your export", download_export_url(@info[:export], token: @info[:export].signed_id(purpose: :export_download))
+  =link_to "Download your export", download_export_url(@info[:export], export_token: @info[:export].signed_id(purpose: :export_download))
 
 %p
   <strong>Warning:</strong>

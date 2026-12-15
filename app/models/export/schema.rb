@@ -117,10 +117,10 @@ class Export
     def create_response_schema
       schema.merge(
         properties: schema[:properties].merge(
-          token: {
+          export_token: {
             type: 'string',
             readOnly: true,
-            description: 'A signed token that identifies this export. Sent as the `token` query string ' \
+            description: 'A signed token that identifies this export. Sent as the `export_token` query string ' \
                          'parameter of the download endpoint, it allows the file to be downloaded without ' \
                          'logging in. Only returned when the export is created. The download is still refused ' \
                          'if the export has expired or been purged, or if the creator has lost access to the ' \
@@ -130,10 +130,10 @@ class Export
             type: 'string',
             format: 'uri',
             readOnly: true,
-            description: 'The URL of the download endpoint for this export, including the `token` parameter.' \
+            description: 'The URL of the download endpoint for this export, including the `export_token` parameter.' \
           }
         ),
-        required: schema[:required] + [:token, :exchange_url]
+        required: schema[:required] + [:export_token, :exchange_url]
       ).freeze
     end
   end

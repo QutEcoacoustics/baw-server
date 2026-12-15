@@ -141,8 +141,8 @@ describe 'Exports' do
           filter: {},
           forced_timezone: nil,
           export_options: params[:export_options],
-          token: be_a(String),
-          exchange_url: "http://web:3000/exports/#{export.id}/download?token=#{api_data[:token]}",
+          export_token: be_a(String),
+          exchange_url: "http://web:3000/exports/#{export.id}/download?export_token=#{api_data[:export_token]}",
           expires_at: export.expires_at
         }
       )
@@ -178,7 +178,7 @@ describe 'Exports' do
 
       context 'when the export is ready' do
         it 'when a valid token is given, it returns the export file' do
-          get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
+          get "/exports/#{export.id}/download", params: { export_token: token }, **api_headers(anonymous_token)
 
           expect(response).to have_http_status(:ok)
           expect(response.content_type).to eq 'application/zip'
@@ -187,14 +187,14 @@ describe 'Exports' do
 
         it 'when a valid token is given, it increases the download count by one' do
           expect {
-            get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
+            get "/exports/#{export.id}/download", params: { export_token: token }, **api_headers(anonymous_token)
           }.to change { export.reload.download_count }.from(0).to(1)
         end
 
         it 'when a token was not signed for purpose :export_download, it rejects it' do
           bad_token = export.signed_id(purpose: :something_else)
 
-          get "/exports/#{export.id}/download", params: { token: bad_token }, **api_headers(anonymous_token)
+          get "/exports/#{export.id}/download", params: { export_token: bad_token }, **api_headers(anonymous_token)
 
           expect(response).to have_http_status(:not_found)
           expect(export.reload.download_count).to eq 0
@@ -204,7 +204,7 @@ describe 'Exports' do
           other_export = create(:export, :ready_with_zip_file, creator: owner_user, project:)
           other_token = other_export.signed_id(purpose: :export_download)
 
-          get "/exports/#{export.id}/download", params: { token: other_token }, **api_headers(anonymous_token)
+          get "/exports/#{export.id}/download", params: { export_token: other_token }, **api_headers(anonymous_token)
 
           expect(response).to have_http_status(:not_found)
           expect(export.reload.download_count).to eq 0
@@ -224,7 +224,7 @@ describe 'Exports' do
           it 'responds with service unavailable when a valid token is given' do
             export.public_send(event) if event
 
-            get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
+            get "/exports/#{export.id}/download", params: { export_token: token }, **api_headers(anonymous_token)
 
             expect(response).to have_http_status(:service_unavailable)
           end
@@ -240,7 +240,7 @@ describe 'Exports' do
         end
 
         it 'responds with internal server error when a valid token is given' do
-          get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
+          get "/exports/#{export.id}/download", params: { export_token: token }, **api_headers(anonymous_token)
 
           expect(response).to have_http_status(:internal_server_error)
         end
@@ -250,7 +250,7 @@ describe 'Exports' do
         before { export.update!(expires_at: 1.day.ago) }
 
         it 'responds with gone when a valid token is given' do
-          get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
+          get "/exports/#{export.id}/download", params: { export_token: token }, **api_headers(anonymous_token)
 
           expect(response).to have_http_status(:gone)
           expect(export.reload.download_count).to eq 0
@@ -261,7 +261,7 @@ describe 'Exports' do
         before { export.purge! }
 
         it 'responds with gone when a valid token is given' do
-          get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
+          get "/exports/#{export.id}/download", params: { export_token: token }, **api_headers(anonymous_token)
 
           expect(response).to have_http_status(:gone)
         end
@@ -273,7 +273,7 @@ describe 'Exports' do
         end
 
         it 'using the token allows downloading the export file' do
-          get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
+          get "/exports/#{export.id}/download", params: { export_token: token }, **api_headers(anonymous_token)
 
           expect(response).to have_http_status(:ok)
         end
@@ -281,7 +281,7 @@ describe 'Exports' do
         it 'using the token, it denies access if the creator has lost access to the project' do
           reader_permission.destroy!
 
-          get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
+          get "/exports/#{export.id}/download", params: { export_token: token }, **api_headers(anonymous_token)
 
           expect(response).to have_http_status(:unauthorized)
           expect(export.reload.download_count).to eq 0
@@ -302,7 +302,7 @@ describe 'Exports' do
         end
 
         it 'using the token allows downloading the export file' do
-          get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
+          get "/exports/#{export.id}/download", params: { export_token: token }, **api_headers(anonymous_token)
 
           expect(response).to have_http_status(:ok)
         end
@@ -310,7 +310,7 @@ describe 'Exports' do
         it 'using the token, it denies access if the creator is no longer an owner' do
           owner_permission.update!(level: 'writer')
 
-          get "/exports/#{export.id}/download", params: { token: }, **api_headers(anonymous_token)
+          get "/exports/#{export.id}/download", params: { export_token: token }, **api_headers(anonymous_token)
 
           expect(response).to have_http_status(:unauthorized)
           expect(export.reload.download_count).to eq 0

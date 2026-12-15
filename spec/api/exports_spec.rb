@@ -126,8 +126,8 @@ describe 'exports', type: :request do
     get('download export') do
       consumes nil
       produces 'application/zip', 'application/json'
-      parameter name: :token, in: :query, required: false, schema: { type: :string },
-        description: 'The `token` returned when the export was created. ' \
+      parameter name: :export_token, in: :query, required: false, schema: { type: :string },
+        description: 'The `export_token` returned when the export was created. ' \
                      'When given, the export can be downloaded without logging in. ' \
                      'When omitted, the current user must be the creator of the export.'
 

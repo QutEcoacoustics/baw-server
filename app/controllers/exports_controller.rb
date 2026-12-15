@@ -46,7 +46,7 @@ class ExportsController < ApplicationController
   # POST /exports
   # Create an export and enqueue it for background processing.
   #
-  # Returns a token and exchange_url (download url + token) for downloading the
+  # Returns an export_token and exchange_url (download url + export_token) for downloading the
   # export. The token is used to authenticate the download request without
   # requiring the user to be logged in. Successful exports trigger an email
   # notification which also contains a download link.
@@ -61,10 +61,10 @@ class ExportsController < ApplicationController
 
       # Use a signed ID rather than a JWT because the token is shared in the download URL query string,
       # whereas JWTs require an Authorization header.
-      token = @export.signed_id(purpose: :export_download)
+      export_token = @export.signed_id(purpose: :export_download)
       respond_create_success(
         export_path(@export),
-        { token:, exchange_url: download_export_url(@export, token:) }
+        { export_token:, exchange_url: download_export_url(@export, export_token:) }
       )
     else
       respond_change_fail
@@ -110,7 +110,7 @@ class ExportsController < ApplicationController
   # Who can download an export:
   #
   # Step 1: find the export.
-  # - With a `token` param: the token identifies the export. Anyone with a valid token
+  # - With an `export_token` param: the token identifies the export. Anyone with a valid token
   #   can continue, with no login needed.
   # - Without a token: the user must be logged in and must be the export's creator.
   #
@@ -138,7 +138,7 @@ class ExportsController < ApplicationController
         'The export is not ready yet. Try again later.')
     end
 
-    Export.increment_counter(:download_count, @export.id) # rubocop:disable Rails/SkipsModelValidations -- atomic counter update
+    Export.increment_counter(:download_count, @export.id, touch: true) # rubocop:disable Rails/SkipsModelValidations -- atomic counter update
 
     blob = @export.file.blob
 
@@ -153,7 +153,7 @@ class ExportsController < ApplicationController
   private
 
   def download_token?
-    params[:token].present?
+    params[:export_token].present?
   end
 
   # Load the current resource. Patched to find the export from a download token when one is sent.
@@ -161,7 +161,7 @@ class ExportsController < ApplicationController
   def do_load_resource
     return super unless action_sym == :download && download_token?
 
-    export = Export.find_signed!(params[:token], purpose: :export_download)
+    export = Export.find_signed!(params[:export_token], purpose: :export_download)
     raise ActiveRecord::RecordNotFound unless export.id.to_s == params[:id]
 
     set_resource(export)
