@@ -361,7 +361,8 @@
     "github.copilot.chat.alternateGptPrompt.enabled": true,
     "chat.tools.terminal.autoApprove": {
       "rspec": true
-    }
+    },
+    "chat.useNestedAgentsMdFiles": true
   },
   "extensions": {
     "recommendations": [

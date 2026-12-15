@@ -1,11 +1,6 @@
----
-description: "Use when creating or updating RSpec specs"
-applyTo: "spec/**"
----
-
 # Testing
 
-See [spec/README.md](../../spec/README.md) for details. Follow the conventional RSpec directory structure.
+See [README.md](README.md) for details. Follow the conventional RSpec directory structure.
 
 ## Spec placement
 
@@ -14,7 +9,6 @@ See [spec/README.md](../../spec/README.md) for details. Follow the conventional 
 - Put request/response shape tests in `spec/api` (rswag). They validate bodies against schemas and generate Swagger docs.
 - Put specific endpoint functionality not covered by permissions or API specs, such as complex behaviour, in `spec/requests` as request specs.
 - Use the helpers in `spec/support` for each spec type.
-- Do not add tests to `spec/acceptance`; it is deprecated. Replace its tests when working on that behavior.
 
 ## API specs
 
@@ -31,7 +25,7 @@ See [spec/README.md](../../spec/README.md) for details. Follow the conventional 
 	create(:audio_recording, site: an_existing_site, creator: an_existing_user)
 	```
 
-- Use the smallest helper in [creation_helper.rb](../../spec/support/creation_helper.rb) that provides the parent records the spec needs:
+- Use the smallest helper in [creation_helper.rb](support/creation_helper.rb) that provides the parent records the spec needs:
   - `create_audio_recordings_hierarchy`: users, project, permissions, region, site, audio recording.
   - `create_anon_hierarchy`: a public project with site, audio recording, and dataset item.
 - Create any extra records with factories, passing the records the helper already created:
