@@ -121,12 +121,6 @@ module BawWorkers
             'species_name',
             'common_name'
           ]
-          # Determines which tagging is primary; unlisted tag types sort last.
-          TAG_TYPE_SORT_ORDER = {
-            'species_name' => 0,
-            'common_name' => 1,
-            'general' => 2
-          }.freeze
           GENERAL_TEXT_UNKNOWN = anchored_union(
             /unknown/i,
             /unknown_\d+/i,
@@ -217,9 +211,10 @@ module BawWorkers
           def self.mapping(audio_event, deployment)
             audio_recording = audio_event.audio_recording
 
-            primary_tagging, *additional_taggings = audio_event.taggings.sort_by { |tagging|
-              TAG_TYPE_SORT_ORDER.fetch(tagging.tag.type_of_tag, TAG_TYPE_SORT_ORDER.size)
-            }
+            # An audio event can have more than one tagging. We use the highest
+            # priority tagging as the 'primary' tagging for this observation,
+            # and describe any additional taggings in the observationComments field.
+            primary_tagging, *additional_taggings = audio_event.taggings_by_priority
             primary_tag = primary_tagging&.tag
 
             if primary_tagging.present?

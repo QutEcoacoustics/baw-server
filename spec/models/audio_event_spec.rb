@@ -121,6 +121,25 @@ describe AudioEvent do
     expect(actual).not_to include(old)
   end
 
+  context 'with taggings_by_priority' do
+    create_audio_recordings_hierarchy
+
+    let(:audio_event) { create(:audio_event, audio_recording:, creator: writer_user) }
+
+    it 'orders taggings by tag type priority' do
+      sounds_like = create(:tagging, audio_event:, creator: writer_user,
+        tag: create(:tag, :taxonomic_false_sounds_like, creator: writer_user))
+      general = create(:tagging, audio_event:, creator: writer_user,
+        tag: create(:tag, creator: writer_user))
+      common = create(:tagging, audio_event:, creator: writer_user,
+        tag: create(:tag, :taxonomic_true_common, creator: writer_user))
+      species = create(:tagging, audio_event:, creator: writer_user,
+        tag: create(:tag, :taxonomic_true_species, creator: writer_user))
+
+      expect(audio_event.reload.taggings_by_priority).to eq([species, common, general, sounds_like])
+    end
+  end
+
   context 'with arel scopes' do
     let!(:audio_recording) {
       create(:audio_recording, recorded_date: Time.zone.parse('2023-10-01 12:00:00'))
