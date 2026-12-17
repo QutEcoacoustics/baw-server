@@ -81,23 +81,24 @@ class Export
         #     worker died.
         #   - `:completed` with a failed result can be claimed by a job retry after the previous attempt
         #     recorded its failure.
-        #
-        #   The export goes to `:completed` with a failed result instead of `:working` when it asks for
-        #   unobfuscated locations and the creator no longer owns the project. See
-        #   {#unobfuscated_locations_forbidden?}. The return value only says that a transition happened, so
-        #   check `working?` afterwards to know whether to generate.
+
         #   @raise [AASM::InvalidTransition] if the export is completed with a ready or purged result
-        #   @return [Boolean]
+        #   @return [Boolean] The return value only says that a transition happened, so check `working?`
+        #   afterwards to know whether to generate.
         # @!method may_work?
         #   @return [Boolean]
         event :work do
-          # AASM takes the first transition whose guards pass, so the refusal must come before the claims below.
+          # AASM takes the first transition whose guards pass.
+          # Go straight to completed with a failed result if the export is for
+          # unobfuscated locations but it's forbidden
           transitions(
             from: [:pending, :queued, :working],
             to: :completed,
             guard: :unobfuscated_locations_forbidden?,
             after: :record_unobfuscated_locations_failure
           )
+          # Don't allow regenerating a completed export if the export is for
+          # unobfuscated locations but it's forbidden.
           transitions(
             from: :completed,
             to: :completed,

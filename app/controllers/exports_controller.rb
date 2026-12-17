@@ -134,6 +134,7 @@ class ExportsController < ApplicationController
     end
 
     unless @export.result_ready?
+      response.headers['Retry-After'] = '60'
       return respond_error(:service_unavailable,
         'The export is not ready yet. Try again later.')
     end

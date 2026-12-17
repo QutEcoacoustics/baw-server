@@ -142,4 +142,20 @@ describe BawWorkers::Export::CamtrapDp::Table::Observation do
       ))).to eq('unclassified')
     end
   end
+
+  describe '.observation_comments' do
+    let(:species_tag) { build(:tag, type_of_tag: 'species_name', text: 'Species test', is_taxonomic: true) }
+    let(:common_tag) { build(:tag, type_of_tag: 'common_name', text: 'Common test', is_taxonomic: true) }
+    let(:general_tag) { build(:tag, type_of_tag: 'general', text: 'weather') }
+
+    it 'returns nil for a species tag with no additional tags' do
+      expect(observation.observation_comments(species_tag, [])).to be_nil
+    end
+
+    it 'joins the primary tag text with the additional tags' do
+      expect(observation.observation_comments(common_tag, [general_tag])).to eq(
+        'Text: Common test; Additional tags: type: general, text: weather'
+      )
+    end
+  end
 end

@@ -140,10 +140,15 @@ describe 'exports', type: :request do
       end
 
       response(503, 'export is not ready yet') do
+        header 'Retry-After', {
+          description: 'Seconds to wait before retrying the download request.',
+          schema: { type: :integer }
+        }
         before { export.work! }
 
         run_test! do
           expect_error(:service_unavailable, 'The export is not ready yet. Try again later.')
+          expect(response.headers['Retry-After']).to eq('60')
         end
       end
 

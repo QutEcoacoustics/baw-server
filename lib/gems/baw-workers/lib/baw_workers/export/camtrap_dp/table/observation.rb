@@ -171,26 +171,34 @@ module BawWorkers
 
           # Return a concatenated description of the text for the primary
           # tag (if not a species tag) and the 'type' and 'text' for each
-          # additional tag, or nil if no tag is present.
+          # additional tag, or nil if there is nothing to describe.
           #
           # @param primary_tag [Tag] the primary tag to summarise.
           # @param additional_tags [Array<Tag>] any additional tags to include in the summary
           def self.observation_comments(primary_tag, additional_tags)
-            return nil if primary_tag.blank?
+            [
+              observation_comments_primary_tag(primary_tag),
+              observation_comments_additional_tags(additional_tags)
+            ].compact.join('; ').presence
+          end
 
-            tag_string = "Text: #{primary_tag.text}" if primary_tag.type_of_tag != 'species_name'
+          # Observation rows have a scientificName field, but no general 'text'
+          # field. So if the primary tag is not a species_name, we want to show its
+          # 'text' in the observationComments field.
+          def self.observation_comments_primary_tag(primary_tag)
+            return if primary_tag.nil? || primary_tag.type_of_tag == 'species_name'
 
-            return tag_string if additional_tags.blank?
+            "Text: #{primary_tag.text}"
+          end
 
-            additional_tags_string = additional_tags
+          def self.observation_comments_additional_tags(additional_tags)
+            return if additional_tags.blank?
+
+            string = additional_tags
               .map { |additional_tag| "type: #{additional_tag.type_of_tag}, text: #{additional_tag.text}" }
               .join('; ')
 
-            if tag_string.present?
-              tag_string + "; Additional tags: #{additional_tags_string}"
-            else
-              "Additional tags: #{additional_tags_string}"
-            end
+            "Additional tags: #{string}"
           end
 
           # Fields not covered by the standard that we would like to include in the export:
