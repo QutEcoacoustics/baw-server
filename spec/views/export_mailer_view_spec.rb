@@ -15,7 +15,7 @@ describe 'ExportMailer views' do
   it 'completed export message body links to the export download with a token that finds the export' do
     token = message.body.decoded.gsub(/\s+/, '')[%r{exports/#{export.id}/download\?export_token=([^"<]+)}, 1]
 
-    expect(Export.find_signed(token, purpose: :export_download)).to eq(export)
+    expect(Export.find_download_token!(token)).to eq(export)
   end
 
   it 'sends the completed export message to the creator' do

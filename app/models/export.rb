@@ -43,6 +43,7 @@ class Export < ApplicationRecord
   has_one_attached :file
 
   EXPORT_TYPE_CAMTRAP_DP = 'camtrap_dp'
+  DOWNLOAD_TOKEN_PURPOSE = :export_download
 
   EXPORT_TYPE_ENUM = {
     EXPORT_TYPE_CAMTRAP_DP => EXPORT_TYPE_CAMTRAP_DP
@@ -114,6 +115,14 @@ class Export < ApplicationRecord
     return false if obfuscate_locations == false
 
     Access::Core.can_any?(creator, Access::Permission::READER, project)
+  end
+
+  def download_token
+    signed_id(purpose: DOWNLOAD_TOKEN_PURPOSE)
+  end
+
+  def self.find_download_token!(token)
+    find_signed!(token, purpose: DOWNLOAD_TOKEN_PURPOSE)
   end
 
   def self.filter_settings

@@ -174,7 +174,7 @@ describe 'Exports' do
 
     describe 'download' do
       let(:export) { create(:export, :ready_with_zip_file, creator: owner_user, project:) }
-      let(:token) { export.signed_id(purpose: :export_download) }
+      let(:token) { export.download_token }
 
       context 'when the export is ready' do
         it 'when a valid token is given, it returns the export file' do
@@ -202,7 +202,7 @@ describe 'Exports' do
 
         it 'rejects a valid token that belongs to a different export than the one being requested' do
           other_export = create(:export, :ready_with_zip_file, creator: owner_user, project:)
-          other_token = other_export.signed_id(purpose: :export_download)
+          other_token = other_export.download_token
 
           get "/exports/#{export.id}/download", params: { export_token: other_token }, **api_headers(anonymous_token)
 

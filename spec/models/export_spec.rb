@@ -156,6 +156,14 @@ describe Export do
     end
   end
 
+  describe '#download_token' do
+    let(:export) { create(:export) }
+
+    it 'creates a signed token that identifies the export for download' do
+      expect(Export.find_download_token!(export.download_token)).to eq(export)
+    end
+  end
+
   describe '#generate!' do
     create_entire_hierarchy
 

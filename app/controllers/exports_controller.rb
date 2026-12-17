@@ -59,9 +59,7 @@ class ExportsController < ApplicationController
     if @export.save
       @export.enqueue!
 
-      # Use a signed ID rather than a JWT because the token is shared in the download URL query string,
-      # whereas JWTs require an Authorization header.
-      export_token = @export.signed_id(purpose: :export_download)
+      export_token = @export.download_token
       respond_create_success(
         export_path(@export),
         { export_token:, exchange_url: download_export_url(@export, export_token:) }
@@ -162,7 +160,7 @@ class ExportsController < ApplicationController
   def do_load_resource
     return super unless action_sym == :download && download_token?
 
-    export = Export.find_signed!(params[:export_token], purpose: :export_download)
+    export = Export.find_download_token!(params[:export_token])
     raise ActiveRecord::RecordNotFound unless export.id.to_s == params[:id]
 
     set_resource(export)
