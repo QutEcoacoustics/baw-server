@@ -50,13 +50,12 @@ class Export < ApplicationRecord
   }.freeze
 
   # The classes that implement each export type. Every export type must have an entry.
-  # - generator: builds the package; see the interface documented on CamtrapDpGenerator
-  # - options_contract: validates `export_options` on create
+  # - generator: validates `export_options` and builds the package; see the interface documented on
+  #   CamtrapDpGenerator
   # - options_schema: the OpenAPI schema of `export_options`
   EXPORT_TYPE_IMPLEMENTATIONS = {
     EXPORT_TYPE_CAMTRAP_DP => {
       generator: CamtrapDpGenerator,
-      options_contract: CamtrapDpOptionsContract,
       options_schema: CamtrapDpOptionsSchema
     }.freeze
   }.freeze
@@ -209,12 +208,9 @@ class Export < ApplicationRecord
     # An invalid export_type will be reported by the enum's validation.
     return unless EXPORT_TYPE_IMPLEMENTATIONS.key?(export_type)
 
-    result = export_type_implementation[:options_contract].new.call(export_options || {})
-    return if result.success?
-
-    result.errors.each do |error|
-      errors.add(:export_options, "#{error.path.join('.')} #{error.text}")
-    end
+    export_type_implementation[:generator]
+      .validate_options(export_options || {})
+      .to_rails_errors(errors, :export_options)
   end
 
   def attachment_acceptable

@@ -6,11 +6,19 @@ class Export
   # Exports are scoped to the associated project and the creator's permissions on that project.
   #
   # Generator interface (implement for each export type):
+  #   .validate_options(options) -> Dry::Validation::Result
   #   .new(export)
   #   #call { |io, filename, content_type| }
   #   #filter_as_relation
   #   Raise Export::UserFacingError for errors that are safe to show users.
   class CamtrapDpGenerator
+    # Validates export options before an export is created.
+    # @param options [Hash]
+    # @return [Dry::Validation::Result]
+    def self.validate_options(options)
+      CamtrapDpOptionsContract.new.call(options)
+    end
+
     def initialize(export)
       @export = export
     end

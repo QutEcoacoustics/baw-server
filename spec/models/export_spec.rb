@@ -86,8 +86,8 @@ describe Export do
     it 'adds an error to export_options when a camtrap_dp option has a value that is not allowed' do
       export.export_options = { project_capture_method: ['invalid'] }
 
-      expect(errors[:export_options]).to include(
-        'project_capture_method.0 must be one of: activityDetection, continuous, recordingSchedule'
+      expect(errors[:'export_options.project_capture_method.0']).to eq(
+        ['must be one of: activityDetection, continuous, recordingSchedule']
       )
     end
 
