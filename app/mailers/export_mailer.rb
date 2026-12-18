@@ -4,7 +4,7 @@
 class ExportMailer < ApplicationMailer
   # @param [Export] export
   def completed_export_message(export)
-    send_message(export, 'Completed export', 'export_complete_message')
+    send_message(export, 'Export ready to download', 'export_complete_message')
   end
 
   private
