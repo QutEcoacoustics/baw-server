@@ -37,7 +37,3 @@ See [README.md](README.md) for details. Follow the conventional RSpec directory 
 	```
 
 - Use `create_entire_hierarchy` only when the spec needs most of the hierarchy. It creates every model, which adds many database writes. Needing one record that a smaller helper does not create is not a reason to use it.
-
-## Fixtures
-
-- If tests fail because a fixture is a Git LFS pointer file, run `git lfs pull`.

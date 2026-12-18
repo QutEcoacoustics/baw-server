@@ -22,6 +22,10 @@ rails db:migrate && test-env rails db:migrate
 rails db:rollback && test-env rails db:rollback
 ```
 
+## Git LFS
+
+In a new checkout, run `git lfs pull` before running tests. Unfetched Git LFS fixtures can cause test failures.
+
 ## Commit hygiene
 
 ### Use conventional commits
