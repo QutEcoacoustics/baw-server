@@ -32,9 +32,11 @@ class Export
                          'It must be the inner filter only: it cannot contain `filter`, `projection`, `paging`, ' \
                          'or `sorting` keys. Use `{}` to export everything the creator can access in the project.'
           },
-          export_options: { oneOf: Export::EXPORT_TYPE_ENUM.values.map { |type|
-            const_get("#{type.camelize}OptionsSchema", false).schema
-          } },
+          export_options: {
+            oneOf: Export::EXPORT_TYPE_IMPLEMENTATIONS.values.map { |implementation|
+              implementation[:options_schema].schema
+            }
+          },
           obfuscate_locations: {
             type: ['null', 'boolean'],
             description: 'Whether the locations of sites in the export are obfuscated. ' \
@@ -130,7 +132,7 @@ class Export
             type: 'string',
             format: 'uri',
             readOnly: true,
-            description: 'The URL of the download endpoint for this export, including the `export_token` parameter.' \
+            description: 'The URL of the download endpoint for this export, including the `export_token` parameter.'
           }
         ),
         required: schema[:required] + [:export_token, :exchange_url]

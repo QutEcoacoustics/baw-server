@@ -49,10 +49,22 @@ class Export < ApplicationRecord
     EXPORT_TYPE_CAMTRAP_DP => EXPORT_TYPE_CAMTRAP_DP
   }.freeze
 
+  # The classes that implement each export type. Every export type must have an entry.
+  # - generator: builds the package; see the interface documented on CamtrapDpGenerator
+  # - options_contract: validates `export_options` on create
+  # - options_schema: the OpenAPI schema of `export_options`
+  EXPORT_TYPE_IMPLEMENTATIONS = {
+    EXPORT_TYPE_CAMTRAP_DP => {
+      generator: CamtrapDpGenerator,
+      options_contract: CamtrapDpOptionsContract,
+      options_schema: CamtrapDpOptionsSchema
+    }.freeze
+  }.freeze
+
   enum :export_type, EXPORT_TYPE_ENUM, prefix: :export_type, validate: true
 
   validate :attachment_acceptable, if: -> { file.attached? }
-  validate :validate_options_camtrap_dp, on: :create, if: :export_type_camtrap_dp?
+  validate :validate_export_options, on: :create
   validate :validate_obfuscate_locations, on: :create, if: -> { obfuscate_locations == false }
   validate :validate_forced_timezone, if: -> { forced_timezone.present? }
 
@@ -185,16 +197,19 @@ class Export < ApplicationRecord
     logger.error('Failed to record export failure', e)
   end
 
-  # Each export type has a generator named after it, e.g. camtrap_dp -> Export::CamtrapDpGenerator,
-  # implementing the interface documented on CamtrapDpGenerator.
-  def build_generator
-    raise "Unsupported export type: #{export_type}" unless self.class.export_types.key?(export_type)
-
-    self.class.const_get("#{export_type.camelize}Generator", false).new(self)
+  def export_type_implementation
+    EXPORT_TYPE_IMPLEMENTATIONS.fetch(export_type) { raise "Unsupported export type: #{export_type}" }
   end
 
-  def validate_options_camtrap_dp
-    result = CamtrapDpOptionsContract.new.call(export_options || {})
+  def build_generator
+    export_type_implementation[:generator].new(self)
+  end
+
+  def validate_export_options
+    # An invalid export_type will be reported by the enum's validation.
+    return unless EXPORT_TYPE_IMPLEMENTATIONS.key?(export_type)
+
+    result = export_type_implementation[:options_contract].new.call(export_options || {})
     return if result.success?
 
     result.errors.each do |error|
@@ -234,6 +249,9 @@ class Export < ApplicationRecord
       keys = outer_keys.join(', ')
       return errors.add(:filter, "must be an inner filter, cannot contain any of #{keys}")
     end
+
+    # The filter can only be checked by the generator of a valid export_type.
+    return unless EXPORT_TYPE_IMPLEMENTATIONS.key?(export_type)
 
     # Check the filter is valid without executing the actual query
     begin
