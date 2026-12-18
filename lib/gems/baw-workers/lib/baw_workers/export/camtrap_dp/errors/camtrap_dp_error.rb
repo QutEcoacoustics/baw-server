@@ -7,9 +7,13 @@ module BawWorkers
         # Base class for Camtrap DP export errors.
         class CamtrapDpError < StandardError; end
 
-        class ProjectLicenseError < CamtrapDpError; end
+        class InputError < CamtrapDpError; end
+        class NoDataError < InputError; end
+
+        # Errors during package generation and validation; these are not user errors.
         class ValidationError < CamtrapDpError; end
 
+        class ProjectLicenseError < ValidationError; end
         class PackageLoadError < ValidationError; end
         class DescriptorValidationError < ValidationError; end
         class CsvValidationError < ValidationError; end

@@ -10,13 +10,14 @@ module BawWorkers
           attribute :samplingDesign, Types::SamplingDesign
           attribute :captureMethod, Types::Array.of(Types::CaptureMethod)
           attribute :individualAnimals, Types::Bool.default(false)
-          attribute :observationLevel, Types::Array.of(Types::String.default('media').enum('media', 'event'))
+          attribute :observationLevel, Types::Array.of(Types::String.enum('media', 'event')).default(['media'])
 
           attribute? :id, Types::String
           attribute? :acronym, Types::String
           attribute? :description, Types::String
           attribute? :path, Types::String
-          attribute? :protocolType, Types::String.default('acoustic').enum('camera-trapping', 'acoustic')
+          attribute? :protocolType,
+            Types::Array.of(Types::String.enum('camera-trapping', 'acoustic')).default(['acoustic'])
           attribute? :classificationEffort, Types::String
         end
       end

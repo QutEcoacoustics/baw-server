@@ -4,7 +4,7 @@ module BawWorkers
   module Export
     module CamtrapDp
       module Profile
-        SOURCE_URL = 'https://raw.githubusercontent.com/camera-traps/bioacoustics/e4b4722fb453f5ca39c39ea3c4f348e9953f0084/camtrap-dp/1.0.2/'
+        SOURCE_URL = 'https://raw.githubusercontent.com/andrew-1234/bioacoustics/60db40ba972d2ef2fb2dadf1d4bf60bf610dc64c/camtrap-dp/1.0.2/'
         ASSET_FILES = {
           profile: 'camtrap-dp-profile-acoustic.json',
           deployments: 'deployments-table-schema-acoustic.json',

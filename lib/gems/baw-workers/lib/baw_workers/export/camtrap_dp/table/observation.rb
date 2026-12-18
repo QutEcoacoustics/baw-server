@@ -10,8 +10,8 @@ module BawWorkers
         class Observation < BawWorkers::Dry::OrderedStruct
           Types = BawWorkers::Export::CamtrapDp::Types
 
-          # Our concept of an event maps to the interval type of observation. See explanation on #observationLevel
-          OBSERVATION_LEVEL = 'interval'
+          # Our observations are media-based by default; we don't currently support event-based observations.
+          OBSERVATION_LEVEL = 'media'
 
           # Unique identifier of the observation.
           attribute :observationID, Types::Coercible::String
@@ -31,8 +31,8 @@ module BawWorkers
           # Date and time at which the event ended. Formatted as an ISO 8601 string with timezone designator (`YYYY-MM-DDThh:mm:ssZ` or `YYYY-MM-DDThh:mm:ss¬±hh:mm`).
           attribute :eventEnd, Types::UtcTimeMicroseconds
 
-          # Level at which the observation was classified. `media` for media-based observations that are directly associated with a media file (`mediaID`). These are especially useful for machine learning and don't need to be mutually exclusive (e.g. multiple classifications are allowed). `event` for event-based observations that consider an event (comprising a collection of media files). These are especially useful for ecological research and should be mutually exclusive, so that their `count` can be summed. Acoustic extension adds 'interval' to accepted enum values but seemingly only to the field on observations table, not the package level observationLevel field
-          attribute :observationLevel, Types::String.enum('media', 'event', 'interval')
+          # Level at which the observation was classified. `media` for media-based observations that are directly associated with a media file (`mediaID`). These are especially useful for machine learning and don't need to be mutually exclusive (e.g. multiple classifications are allowed). `event` for event-based observations that consider an event (comprising a collection of media files). These are especially useful for ecological research and should be mutually exclusive, so that their `count` can be summed.
+          attribute :observationLevel, Types::String.enum('media', 'event')
 
           # Type of the observation. All categories in this vocabulary have to be understandable from an AI point of view. `unknown` describes classifications with a `classificationProbability` below some predefined threshold i.e. neither humans nor AI can say what was recorded.
           attribute :observationType,
@@ -79,6 +79,12 @@ module BawWorkers
 
           # Height of the bounding box that encompasses the observed individual(s) in the media file identified by `mediaID`. Measured from the top of the bounding box and relative to the media file height.
           attribute? :bboxHeight, Types::Coercible::Float
+
+          # Start of the observation within the media file identified by `mediaID`, expressed in seconds from the beginning of the media file, with an optional fractional part for milliseconds or finer. Only applicable for media-based observations (`observationLevel` = `media`). Leave empty if the observation applies to the whole media file.
+          attribute? :startTime, Types::Coercible::Decimal
+
+          # End of the observation within the media file identified by `mediaID`, expressed in seconds from the beginning of the media file, with an optional fractional part for milliseconds or finer. Only applicable for media-based observations (`observationLevel` = `media`). Must be equal to or greater than `startTime`.
+          attribute? :endTime, Types::Coercible::Decimal
 
           # Lower limit of the frequency range over which the observation applies. Expressed in Hertz. Must be lower than frequencyHigh.
           attribute? :frequencyLow, Types::Coercible::Float
@@ -141,6 +147,8 @@ module BawWorkers
 
           # Temporary solution; remove after https://github.com/QutEcoacoustics/baw-server/issues/1009.
           def self.observation_type(tag)
+            return 'unclassified' if tag.nil?
+
             case [tag.type_of_tag, tag.text]
             in [type, _] if TYPE_OF_ANIMAL.include?(type)
               'animal'
@@ -155,6 +163,38 @@ module BawWorkers
             end
           end
 
+          # Return a concatenated description of the text for the primary
+          # tag (if not a species tag) and the 'type' and 'text' for each
+          # additional tag, or nil if there is nothing to describe.
+          #
+          # @param primary_tag [Tag] the primary tag to summarise.
+          # @param additional_tags [Array<Tag>] any additional tags to include in the summary
+          def self.observation_comments(primary_tag, additional_tags)
+            [
+              observation_comments_primary_tag(primary_tag),
+              observation_comments_additional_tags(additional_tags)
+            ].compact.join('; ').presence
+          end
+
+          # Observation rows have a scientificName field, but no general 'text'
+          # field. So if the primary tag is not a species_name, we want to show its
+          # 'text' in the observationComments field.
+          def self.observation_comments_primary_tag(primary_tag)
+            return if primary_tag.nil? || primary_tag.type_of_tag == 'species_name'
+
+            "Text: #{primary_tag.text}"
+          end
+
+          def self.observation_comments_additional_tags(additional_tags)
+            return if additional_tags.blank?
+
+            string = additional_tags
+              .map { |additional_tag| "type: #{additional_tag.type_of_tag}, text: #{additional_tag.text}" }
+              .join('; ')
+
+            "Additional tags: #{string}"
+          end
+
           # Fields not covered by the standard that we would like to include in the export:
           #
           # audio_event.score - The score is unbounded and not a probability, so it cannot be used for classificationProbability.
@@ -164,25 +204,33 @@ module BawWorkers
           # either as key:value pairs in the observationTags field, or as a custom table with a schema.  Also see the
           # community feedback issue from the bioacoustic extension report https://github.com/tdwg/camtrap-dp/issues/457
           #
-          # @param tagging [Tagging] the tagging to map
-          # @param deployment [DeploymentAccumulator::Deployment] the deployment metadata for the tagging; its
+          # @param audio_event [AudioEvent] the audio event to map
+          # @param deployment [DeploymentAccumulator::Deployment] the deployment metadata for the audio event; its
           #   `ensure_timezone` method applies the forced UTC offset, site timezone, or UTC fallback.
           # @return [Observation] the observation struct with the mapped values
-          def self.mapping(tagging, deployment)
-            audio_event = tagging.audio_event
+          def self.mapping(audio_event, deployment)
             audio_recording = audio_event.audio_recording
 
-            classification_method = audio_event.provenance&.machine_generated? ? 'machine' : nil
+            # An audio event can have more than one tagging. We use the highest
+            # priority tagging as the 'primary' tagging for this observation,
+            # and describe any additional taggings in the observationComments field.
+            primary_tagging, *additional_taggings = audio_event.taggings_by_priority
+            primary_tag = primary_tagging&.tag
 
-            classified_by = audio_event.provenance&.name || tagging.creator.full_name
+            if primary_tagging.present?
+              classification_method = audio_event.provenance&.machine_generated? ? 'machine' : nil
+              classified_by = audio_event.provenance&.name || primary_tagging.creator.full_name
+              classification_timestamp = deployment.ensure_timezone(primary_tagging.created_at)
+            end
 
-            scientific_name = tagging.tag.type_of_tag == 'species_name' ? tagging.tag.text : nil
+            scientific_name = primary_tag.text if primary_tag&.type_of_tag == 'species_name'
 
-            observation_type = observation_type(tagging.tag)
+            observation_type = observation_type(primary_tag)
+            observation_comments = observation_comments(primary_tag, additional_taggings.map(&:tag))
 
             # Drop nil values before initializing the struct to prevent type errors.
             attributes = {
-              observationID: tagging.global_identifier,
+              observationID: audio_event.global_identifier,
               deploymentID: deployment.site.global_identifier,
               mediaID: audio_recording.global_identifier,
               # eventID:,
@@ -204,15 +252,17 @@ module BawWorkers
               # bboxY:,
               # bboxWidth:,
               # bboxHeight:,
+              startTime: audio_event.start_time_seconds,
+              endTime: audio_event.end_time_seconds,
               frequencyLow: audio_event.low_frequency_hertz,
               frequencyHigh: audio_event.high_frequency_hertz,
               classificationMethod: classification_method,
               classifiedBy: classified_by,
-              classificationTimestamp: deployment.ensure_timezone(tagging.created_at)
+              classificationTimestamp: classification_timestamp,
               # classificationProbability:,
               # classificationConfirmation:,
               # observationTags:,
-              # observationComments
+              observationComments: observation_comments
             }.compact
 
             Observation.new(attributes)

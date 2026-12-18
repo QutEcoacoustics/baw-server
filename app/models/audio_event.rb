@@ -126,6 +126,34 @@ class AudioEvent < ApplicationRecord
     audio_recording.recorded_date + end_time_seconds.seconds
   end
 
+  def global_identifier
+    Api::UrlHelpers.global_identifier(
+      :audio_recording_audio_event_path,
+      audio_recording_id: audio_recording_id,
+      id: id
+    )
+  end
+
+  # Ranks tag types for #taggings_by_priority. Unlisted tag types rank last.
+  TAG_TYPE_PRIORITY = {
+    'species_name' => 0,
+    'common_name' => 1,
+    'general' => 2
+  }.freeze
+
+  # An audio event can have more than one tagging. Consumers that need a single
+  # classification for an audio event can treat the first tagging as the
+  # primary tagging, and the rest as additional taggings.
+  #
+  # Taggings are currently ranked by tag type only. In the future they could
+  # also be ranked by other things like the number of verifications.
+  # @return [Array<Tagging>] the taggings, ordered from highest to lowest priority
+  def taggings_by_priority
+    taggings.sort_by { |tagging|
+      TAG_TYPE_PRIORITY.fetch(tagging.tag.type_of_tag, TAG_TYPE_PRIORITY.size)
+    }
+  end
+
   def self.start_date_arel
     Arel.grouping(
       AudioRecording.arel_table[:recorded_date] +

@@ -17,6 +17,8 @@ module Baw
 
       ::ActiveRecord::Relation.include(Api::Paging::RelationMethods)
 
+      ::Dry::Validation::Result.include(Baw::DryValidation::ResultExtensions)
+
       AASM.prepend Baw::Aasm
     end
   end
